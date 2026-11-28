@@ -18,11 +18,12 @@ function daysSinceJ2000(d: Date): number {
 /** Mean lunar phase angle (0 = new moon, 180 = full). */
 function moonPhaseAngle(d: Date): number {
   const D = daysSinceJ2000(d);
-  const sunMeanAnomaly = (357.5291 + 0.98560028 * D) * RAD;
-  const moonMeanLongitude = (218.316 + 13.176396 * D) * RAD;
-  const moonMeanAnomaly = (134.963 + 13.064993 * D) * RAD;
-  const elongation = moonMeanLongitude - sunMeanAnomaly * DEG * RAD; // simplified ecliptic longitude diff
-  const phase = (elongation * DEG) % 360;
+  // Sun's MEAN LONGITUDE (degrees), not its mean anomaly: the phase is the
+  // elongation between the moon's and the sun's ecliptic longitudes.
+  const sunMeanLongitude = (280.460 + 0.9856474 * D) % 360;
+  const moonMeanLongitude = (218.316 + 13.176396 * D) % 360;
+  let phase = moonMeanLongitude - sunMeanLongitude;
+  phase = ((phase % 360) + 360) % 360;
   return phase < 0 ? phase + 360 : phase;
 }
 

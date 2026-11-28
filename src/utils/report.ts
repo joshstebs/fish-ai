@@ -35,11 +35,14 @@ const SPECIES_PREFS: Record<string, { label: string; idealLowLight: boolean; sta
   'Muskellunge': { label: 'Muskellunge', idealLowLight: true, stablePressure: false, warmBias: false },
 };
 
-function isLowLightNow(sun: SunTimes | null, now: Date): boolean {
+export function isLowLightNow(sun: SunTimes | null, now: Date): boolean {
   if (!sun) return false;
-  const before = new Date(sun.sunrise.getTime() - 60 * 60000);
-  const after = new Date(sun.sunset.getTime() - 60 * 60000);
-  return now >= before && now <= new Date(sun.sunset.getTime() + 60 * 60000);
+  const hour = 60 * 60000;
+  const nearSunrise =
+    now >= new Date(sun.sunrise.getTime() - hour) && now <= new Date(sun.sunrise.getTime() + hour);
+  const nearSunset =
+    now >= new Date(sun.sunset.getTime() - hour) && now <= new Date(sun.sunset.getTime() + hour);
+  return nearSunrise || nearSunset;
 }
 
 function windowOverlap(p: SolunarPeriod, sun: SunTimes | null, now: Date): { start: Date; end: Date } | null {
