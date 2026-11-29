@@ -77,7 +77,7 @@ app.get('/api/health', (req, res) => {
 });
 
 // Read-only operations flags. Do not include provider keys, payloads or coordinates.
-app.get('/api/operations', (req, res) => {
+app.get('/api/operations', rateLimitMiddleware(30, 60_000, 'operations'), (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const expected = process.env.FISH_OPERATIONS_TOKEN || '';
   const supplied = req.get('authorization') || '';

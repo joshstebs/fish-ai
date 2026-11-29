@@ -10,6 +10,17 @@ import {
   sessionCookie,
   verifySession,
 } from '../utils/session.js';
+import { planForPriceId, planOptions, resolveCheckoutPrice } from '../utils/plans.js';
+import {
+  LogDunningMailer,
+  ResendDunningMailer,
+  createDunningStore,
+  entitlementDuringGrace,
+  graceDaysFromEnv,
+  processDunningRecord,
+  type DunningMailer,
+  type DunningStore,
+} from '../utils/dunning.js';
 
 export const billingRouter = Router();
 
@@ -22,7 +33,7 @@ const resend: Resend | null = process.env.RESEND_API_KEY
   : null;
 
 const PRICE_ID = process.env.STRIPE_PRICE_ID || '';
-const TRIAL_DAYS = 7;
+// Per-plan trial lengths live in server/utils/plans.ts.
 const APP_URL = (process.env.APP_URL || 'https://fishai.shop').replace(/\/$/, '');
 const RESEND_FROM = process.env.RESEND_FROM || 'FishAI <onboarding@resend.dev>';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -33,11 +44,29 @@ function isEntitled(sub: Stripe.Subscription): boolean {
   return sub.status === 'trialing' || sub.status === 'active';
 }
 
-async function lookupEntitlement(customerId: string): Promise<{
+// Dunning state for failed payments (see server/utils/dunning.ts). Exported
+// so tests can observe the records the webhook handler creates. File-backed
+// when DUNNING_STORE_FILE is set, so restarts keep the records.
+export const dunningStore: DunningStore = createDunningStore();
+
+function dunningMailer(): DunningMailer {
+  return resend
+    ? new ResendDunningMailer(resend, RESEND_FROM, APP_URL)
+    : new LogDunningMailer();
+}
+
+interface EntitlementResult {
   entitled: boolean;
+  // The entitled subscription when entitled; otherwise the most relevant
+  // subscription for display (e.g. a lapsed past_due one), or null.
   subscription: Stripe.Subscription | null;
-}> {
-  if (!stripe || !customerId) return { entitled: false, subscription: null };
+  // ms since epoch when the failed-payment grace window ends, when the
+  // entitlement comes from that grace window; otherwise null.
+  graceEndsAt: number | null;
+}
+
+async function lookupEntitlement(customerId: string): Promise<EntitlementResult> {
+  if (!stripe || !customerId) return { entitled: false, subscription: null, graceEndsAt: null };
   try {
     const subscriptions = await stripe.subscriptions.list({
       customer: customerId,
@@ -45,10 +74,31 @@ async function lookupEntitlement(customerId: string): Promise<{
       limit: 10,
     });
     const subscription = subscriptions.data.find(isEntitled) || null;
-    return { entitled: !!subscription, subscription };
+    if (subscription) return { entitled: true, subscription, graceEndsAt: null };
+
+    // Failed payment: keep access during the configured grace window. The
+    // anchor is the webhook's dunning record when one exists, and the end
+    // of the last paid period otherwise (that is when payment fell due),
+    // so a server restart cannot silently end or extend the grace.
+    const pastDue = subscriptions.data.find((sub) => sub.status === 'past_due') || null;
+    if (pastDue) {
+      const record = dunningStore.get(pastDue.id);
+      const periodEnd = (pastDue as any).current_period_end;
+      const anchor = record
+        ? record.pastDueSince
+        : typeof periodEnd === 'number'
+          ? periodEnd * 1000
+          : null;
+      const grace = entitlementDuringGrace(anchor, Date.now(), graceDaysFromEnv());
+      if (grace.entitled) {
+        return { entitled: true, subscription: pastDue, graceEndsAt: grace.graceEndsAt };
+      }
+      return { entitled: false, subscription: pastDue, graceEndsAt: null };
+    }
+    return { entitled: false, subscription: null, graceEndsAt: null };
   } catch (error) {
     console.error('Stripe entitlement check failed:', error instanceof Error ? error.message : error);
-    return { entitled: false, subscription: null };
+    return { entitled: false, subscription: null, graceEndsAt: null };
   }
 }
 
@@ -90,13 +140,16 @@ function enforceLimit(
   return true;
 }
 
-function statusPayload(subscription: Stripe.Subscription | null) {
+function statusPayload(result: EntitlementResult) {
+  const subscription = result.subscription;
   return {
     authenticated: true,
-    entitled: !!subscription,
+    entitled: result.entitled,
     status: subscription?.status || 'none',
     trialEndsAt: subscription?.trial_end ?? null,
     periodEnd: subscription ? ((subscription as any).current_period_end ?? null) : null,
+    inGracePeriod: result.entitled && result.graceEndsAt !== null,
+    graceEndsAt: result.graceEndsAt ? Math.floor(result.graceEndsAt / 1000) : null,
   };
 }
 
@@ -105,11 +158,26 @@ function setSubscriberCookie(res: any, customerId: string) {
   res.setHeader('Set-Cookie', sessionCookie(SUBSCRIBER_COOKIE, token, SUBSCRIBER_TTL_SECONDS));
 }
 
+// Which plans the subscribe UI may offer. The annual plan reports
+// available:false until STRIPE_PRICE_ID_ANNUAL is set, so the UI hides it
+// and nothing changes for the live monthly plan.
+billingRouter.get('/plans', (_req, res) => {
+  return res.json({ plans: planOptions() });
+});
+
 billingRouter.post('/checkout', async (req, res) => {
   if (!stripe || !PRICE_ID || !sessionConfigured()) {
     return res.status(503).json({
       error: 'Billing is not fully configured.',
       code: 'BILLING_NOT_CONFIGURED',
+    });
+  }
+
+  const resolution = resolveCheckoutPrice(req.body?.plan);
+  if (!resolution.ok) {
+    return res.status(resolution.code === 'INVALID_PLAN' ? 400 : 503).json({
+      error: resolution.error,
+      code: resolution.code,
     });
   }
 
@@ -143,15 +211,22 @@ billingRouter.post('/checkout', async (req, res) => {
     const checkout = await stripe.checkout.sessions.create({
       mode: 'subscription',
       customer: customer.id,
-      line_items: [{ price: PRICE_ID, quantity: 1 }],
+      line_items: [{ price: resolution.priceId, quantity: 1 }],
       subscription_data: {
-        trial_period_days: TRIAL_DAYS,
-        metadata: { app: 'fishai' },
+        // The trial applies to the monthly plan only; the annual plan is
+        // offered without a trial by design.
+        ...(resolution.trialDays > 0 ? { trial_period_days: resolution.trialDays } : {}),
+        metadata: { app: 'fishai', plan: resolution.plan },
       },
       metadata: { app: 'fishai' },
       success_url: `${APP_URL}/?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${APP_URL}/?checkout=canceled`,
       allow_promotion_codes: true,
+    }, {
+      // Retries and double-clicks inside a 10-minute window reuse the same
+      // Stripe idempotency key, so they cannot create duplicate checkout
+      // sessions for the same customer and plan.
+      idempotencyKey: `fishai_checkout_${customer.id}_${resolution.plan}_${Math.floor(Date.now() / (10 * 60_000))}`,
     });
 
     if (!checkout.url) throw new Error('Stripe did not return a checkout URL.');
@@ -185,8 +260,8 @@ billingRouter.post('/claim', async (req, res) => {
       return res.status(403).json({ error: 'This checkout session cannot authorize FishAI.' });
     }
 
-    const { entitled, subscription } = await lookupEntitlement(customerId);
-    if (!entitled || !subscription) {
+    const result = await lookupEntitlement(customerId);
+    if (!result.entitled || !result.subscription) {
       return res.status(402).json({
         error: 'An active subscription or trial was not found.',
         code: 'SUBSCRIPTION_REQUIRED',
@@ -194,7 +269,7 @@ billingRouter.post('/claim', async (req, res) => {
     }
 
     setSubscriberCookie(res, customerId);
-    return res.json(statusPayload(subscription));
+    return res.json(statusPayload(result));
   } catch (error) {
     console.error('Checkout claim failed:', error instanceof Error ? error.message : error);
     return res.status(400).json({ error: 'Could not verify checkout.' });
@@ -213,10 +288,10 @@ billingRouter.get('/status', async (req, res) => {
     });
   }
 
-  const { subscription } = await lookupEntitlement(claims.sub);
+  const result = await lookupEntitlement(claims.sub);
   // Inactive customers retain secure access to Stripe's portal for invoices/cancellation.
   setSubscriberCookie(res, claims.sub);
-  return res.json(statusPayload(subscription));
+  return res.json(statusPayload(result));
 });
 
 billingRouter.post('/portal', async (req, res) => {
@@ -294,13 +369,13 @@ billingRouter.post('/recover-claim', async (req, res) => {
     return res.status(401).json({ error: 'This recovery link is invalid or expired.' });
   }
 
-  const { subscription } = await lookupEntitlement(claims.sub);
+  const result = await lookupEntitlement(claims.sub);
   // Recovery proves email ownership and is allowed for canceled subscriptions too.
   setSubscriberCookie(res, claims.sub);
-  return res.json(statusPayload(subscription));
+  return res.json(statusPayload(result));
 });
 
-billingRouter.post('/webhook', (req, res) => {
+billingRouter.post('/webhook', async (req, res) => {
   const sig = req.get('stripe-signature') || '';
   const secret = process.env.STRIPE_WEBHOOK_SECRET || '';
   const sandboxSecret = process.env.STRIPE_SANDBOX_WEBHOOK_SECRET || '';
@@ -325,8 +400,84 @@ billingRouter.post('/webhook', (req, res) => {
     }
   } catch (err: any) {
     console.error('webhook signature verification failed:', err?.message);
-    return res.status(400).json({ error: `Signature verification failed: ${err?.message}` });
+    return res.status(400).json({ error: 'Signature verification failed.' });
   }
   console.log('stripe webhook:', event.type, event.id);
+  if (
+    event.type === 'customer.subscription.created' ||
+    event.type === 'customer.subscription.updated' ||
+    event.type === 'customer.subscription.deleted'
+  ) {
+    // Recognise which plan the subscription carries. Entitlement is a live,
+    // status-based lookup (see lookupEntitlement), so monthly and annual
+    // subscriptions entitle identically; this is how the annual price is
+    // accounted for in webhook processing.
+    const subscription = event.data.object as Stripe.Subscription;
+    const priceId = subscription.items?.data?.[0]?.price?.id;
+    console.log(
+      'stripe webhook subscription:',
+      subscription.id,
+      subscription.status,
+      'plan:',
+      planForPriceId(priceId) ?? 'unknown',
+    );
+  }
+  // Failed-payment dunning. Processing errors are logged, never failed
+  // back to Stripe: the entitlement lookup independently applies the grace
+  // window from the paid-period anchor, so a missed notification pass does
+  // not change anyone's access.
+  try {
+    if (event.type === 'invoice.payment_failed') {
+      const invoice = event.data.object as Stripe.Invoice;
+      const rawSubscription = (invoice as any).subscription as
+        | string
+        | { id: string }
+        | undefined;
+      const subscriptionId =
+        typeof rawSubscription === 'string' ? rawSubscription : rawSubscription?.id;
+      if (subscriptionId) {
+        let record = dunningStore.get(subscriptionId);
+        if (!record) {
+          record = {
+            subscriptionId,
+            customerId: String(invoice.customer ?? ''),
+            email: invoice.customer_email ?? null,
+            pastDueSince: event.created * 1000,
+            stepsSent: [],
+          };
+          dunningStore.set(record);
+        } else if (!record.email && invoice.customer_email) {
+          record.email = invoice.customer_email;
+          dunningStore.set(record);
+        }
+        await processDunningRecord(record, {
+          now: Date.now(),
+          mailer: dunningMailer(),
+          graceDays: graceDaysFromEnv(),
+        });
+        dunningStore.set(record);
+      }
+    } else if (
+      event.type === 'customer.subscription.created' ||
+      event.type === 'customer.subscription.updated'
+    ) {
+      const subscription = event.data.object as Stripe.Subscription;
+      if (subscription.status === 'active' || subscription.status === 'trialing') {
+        dunningStore.delete(subscription.id);
+      } else if (subscription.status === 'past_due' && !dunningStore.get(subscription.id)) {
+        dunningStore.set({
+          subscriptionId: subscription.id,
+          customerId: String(subscription.customer ?? ''),
+          email: null,
+          pastDueSince: event.created * 1000,
+          stepsSent: [],
+        });
+      }
+    } else if (event.type === 'customer.subscription.deleted') {
+      dunningStore.delete((event.data.object as Stripe.Subscription).id);
+    }
+  } catch (error) {
+    console.error('dunning processing failed:', error instanceof Error ? error.message : error);
+  }
   res.json({ received: true });
 });
