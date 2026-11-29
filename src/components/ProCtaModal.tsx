@@ -19,7 +19,7 @@ const FEATURES = [
   'AI fish species recognition',
   'Size and weight estimation',
   'Catch confidence scoring',
-  'Typical size limit reminders',
+  'Size-limit guidance (AI-generated, not a verified regulations source)',
 ];
 
 /**
