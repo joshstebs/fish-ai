@@ -6,7 +6,9 @@ import {
   startCheckout,
   openBillingPortal,
   fetchBillingStatus,
+  fetchPlanOptions,
   requestAccountRecovery,
+  type BillingPlan,
   type BillingStatus,
 } from '../utils/billing';
 
@@ -35,6 +37,18 @@ export const ProCtaModal: React.FC<ProCtaModalProps> = ({ onClose, onEntitled })
   const [busy, setBusy] = React.useState<boolean>(false);
   const [msg, setMsg] = React.useState<string | null>(null);
   const [entitled, setEntitled] = React.useState<boolean>(false);
+  const [plan, setPlan] = React.useState<BillingPlan>('monthly');
+  const [annualAvailable, setAnnualAvailable] = React.useState<boolean>(false);
+
+  // The annual option appears only when the server reports it configured;
+  // otherwise the modal is exactly the monthly flow it has always been.
+  React.useEffect(() => {
+    fetchPlanOptions()
+      .then((options) =>
+        setAnnualAvailable(options.some((o) => o.plan === 'annual' && o.available)),
+      )
+      .catch(() => setAnnualAvailable(false));
+  }, []);
 
   const onEntitledRef = React.useRef(onEntitled);
   onEntitledRef.current = onEntitled;
@@ -71,13 +85,17 @@ export const ProCtaModal: React.FC<ProCtaModalProps> = ({ onClose, onEntitled })
       return;
     }
     if (!clean) {
-      setMsg('Enter your email to start your free trial.');
+      setMsg(
+        plan === 'annual'
+          ? 'Enter your email to start your annual plan.'
+          : 'Enter your email to start your free trial.',
+      );
       return;
     }
     setBusy(true);
     try {
       setStoredEmail(clean);
-      const { url } = await startCheckout(clean);
+      const { url } = await startCheckout(clean, plan);
       window.location.href = url;
     } catch (e) {
       setMsg((e as Error)?.message || 'Could not start checkout. Please try again.');
@@ -119,14 +137,60 @@ export const ProCtaModal: React.FC<ProCtaModalProps> = ({ onClose, onEntitled })
             AI catch intelligence that makes every trip better.
           </p>
 
-          <div className="mt-5 flex items-end gap-2">
-            <span className="text-3xl font-black font-mono text-white">$7.99</span>
-            <span className="text-xs font-mono uppercase text-slate-400 pb-1">/month</span>
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-emerald-400 text-xs font-black uppercase tracking-wider">
-            <span>✓ 7-day free trial</span>
-            <span className="text-slate-500 font-mono normal-case">· cancel anytime</span>
-          </div>
+          {annualAvailable && !entitled && (
+            <div className="mt-5 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Billing period">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={plan === 'monthly'}
+                onClick={() => setPlan('monthly')}
+                className={`py-2.5 rounded-xl border text-xs font-black uppercase tracking-wider transition-all ${
+                  plan === 'monthly'
+                    ? 'border-emerald-500 bg-emerald-500/10 text-white'
+                    : 'border-slate-800 bg-slate-950 text-slate-400 hover:text-white'
+                }`}
+              >
+                Monthly
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={plan === 'annual'}
+                onClick={() => setPlan('annual')}
+                className={`py-2.5 rounded-xl border text-xs font-black uppercase tracking-wider transition-all ${
+                  plan === 'annual'
+                    ? 'border-emerald-500 bg-emerald-500/10 text-white'
+                    : 'border-slate-800 bg-slate-950 text-slate-400 hover:text-white'
+                }`}
+              >
+                Annual · 2 months free
+              </button>
+            </div>
+          )}
+
+          {plan === 'annual' && annualAvailable ? (
+            <>
+              <div className="mt-5 flex items-end gap-2">
+                <span className="text-3xl font-black font-mono text-white">$79.90</span>
+                <span className="text-xs font-mono uppercase text-slate-400 pb-1">/year CAD</span>
+              </div>
+              <div className="mt-1 flex items-center gap-1.5 text-emerald-400 text-xs font-black uppercase tracking-wider">
+                <span>✓ 12 months for the price of 10</span>
+                <span className="text-slate-500 font-mono normal-case">· cancel anytime</span>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="mt-5 flex items-end gap-2">
+                <span className="text-3xl font-black font-mono text-white">$7.99</span>
+                <span className="text-xs font-mono uppercase text-slate-400 pb-1">/month</span>
+              </div>
+              <div className="mt-1 flex items-center gap-1.5 text-emerald-400 text-xs font-black uppercase tracking-wider">
+                <span>✓ 7-day free trial</span>
+                <span className="text-slate-500 font-mono normal-case">· cancel anytime</span>
+              </div>
+            </>
+          )}
 
           <ul className="mt-5 space-y-2.5">
             {FEATURES.map((f) => (
@@ -144,7 +208,7 @@ export const ProCtaModal: React.FC<ProCtaModalProps> = ({ onClose, onEntitled })
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="Email for your free trial"
+              placeholder={plan === 'annual' ? 'Email for your annual plan' : 'Email for your free trial'}
               className="mt-5 w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-white text-sm font-mono focus:outline-none focus:border-emerald-500 placeholder:text-slate-500"
             />
           )}

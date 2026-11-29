@@ -10,6 +10,7 @@ import {
   sessionCookie,
   verifySession,
 } from '../utils/session.js';
+import { planForPriceId, planOptions, resolveCheckoutPrice } from '../utils/plans.js';
 
 export const billingRouter = Router();
 
@@ -22,7 +23,7 @@ const resend: Resend | null = process.env.RESEND_API_KEY
   : null;
 
 const PRICE_ID = process.env.STRIPE_PRICE_ID || '';
-const TRIAL_DAYS = 7;
+// Per-plan trial lengths live in server/utils/plans.ts.
 const APP_URL = (process.env.APP_URL || 'https://fishai.shop').replace(/\/$/, '');
 const RESEND_FROM = process.env.RESEND_FROM || 'FishAI <onboarding@resend.dev>';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -105,11 +106,26 @@ function setSubscriberCookie(res: any, customerId: string) {
   res.setHeader('Set-Cookie', sessionCookie(SUBSCRIBER_COOKIE, token, SUBSCRIBER_TTL_SECONDS));
 }
 
+// Which plans the subscribe UI may offer. The annual plan reports
+// available:false until STRIPE_PRICE_ID_ANNUAL is set, so the UI hides it
+// and nothing changes for the live monthly plan.
+billingRouter.get('/plans', (_req, res) => {
+  return res.json({ plans: planOptions() });
+});
+
 billingRouter.post('/checkout', async (req, res) => {
   if (!stripe || !PRICE_ID || !sessionConfigured()) {
     return res.status(503).json({
       error: 'Billing is not fully configured.',
       code: 'BILLING_NOT_CONFIGURED',
+    });
+  }
+
+  const resolution = resolveCheckoutPrice(req.body?.plan);
+  if (!resolution.ok) {
+    return res.status(resolution.code === 'INVALID_PLAN' ? 400 : 503).json({
+      error: resolution.error,
+      code: resolution.code,
     });
   }
 
@@ -143,10 +159,12 @@ billingRouter.post('/checkout', async (req, res) => {
     const checkout = await stripe.checkout.sessions.create({
       mode: 'subscription',
       customer: customer.id,
-      line_items: [{ price: PRICE_ID, quantity: 1 }],
+      line_items: [{ price: resolution.priceId, quantity: 1 }],
       subscription_data: {
-        trial_period_days: TRIAL_DAYS,
-        metadata: { app: 'fishai' },
+        // The trial applies to the monthly plan only; the annual plan is
+        // offered without a trial by design.
+        ...(resolution.trialDays > 0 ? { trial_period_days: resolution.trialDays } : {}),
+        metadata: { app: 'fishai', plan: resolution.plan },
       },
       metadata: { app: 'fishai' },
       success_url: `${APP_URL}/?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
@@ -328,5 +346,24 @@ billingRouter.post('/webhook', (req, res) => {
     return res.status(400).json({ error: `Signature verification failed: ${err?.message}` });
   }
   console.log('stripe webhook:', event.type, event.id);
+  if (
+    event.type === 'customer.subscription.created' ||
+    event.type === 'customer.subscription.updated' ||
+    event.type === 'customer.subscription.deleted'
+  ) {
+    // Recognise which plan the subscription carries. Entitlement is a live,
+    // status-based lookup (see lookupEntitlement), so monthly and annual
+    // subscriptions entitle identically; this is how the annual price is
+    // accounted for in webhook processing.
+    const subscription = event.data.object as Stripe.Subscription;
+    const priceId = subscription.items?.data?.[0]?.price?.id;
+    console.log(
+      'stripe webhook subscription:',
+      subscription.id,
+      subscription.status,
+      'plan:',
+      planForPriceId(priceId) ?? 'unknown',
+    );
+  }
   res.json({ received: true });
 });
