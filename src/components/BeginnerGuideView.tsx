@@ -387,7 +387,7 @@ export const BeginnerGuideView: React.FC = () => {
                 <h3 className="text-lg font-black text-white uppercase">Fluorocarbon Line</h3>
               </div>
               <ul className="text-xs font-mono text-slate-300 space-y-1.5">
-                <li className="flex items-center gap-1.5 text-emerald-400">✓ Nearly 100% invisible underwater</li>
+                <li className="flex items-center gap-1.5 text-emerald-400">✓ Low visibility underwater</li>
                 <li className="flex items-center gap-1.5 text-emerald-400">✓ Highly abrasion resistant to rocks/wood</li>
                 <li className="flex items-center gap-1.5 text-emerald-400">✓ Sinks fast (great for jigs & soft plastics)</li>
                 <li className="flex items-center gap-1.5 text-amber-400">⚠ Stiff line memory, requires moistening knots</li>

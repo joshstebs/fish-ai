@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { GoogleGenAI } from '@google/genai';
 import { fetchWithTimeout, withTimeout } from '../utils/timeoutFetch.js';
+import { randomUUID } from 'node:crypto';
+import { geminiQuota, isQuotaError } from '../utils/providerQuota.js';
 
 export const aiRouter = Router();
 
@@ -36,7 +38,13 @@ const GEMINI_MODELS = process.env.GEMINI_MODEL
 const OPENROUTER_KEY = process.env.OPENROUTER_API_KEY || '';
 const GROQ_KEY = process.env.GROQ_API_KEY || '';
 
-const geminiClients = GEMINI_KEYS.map((apiKey) => new GoogleGenAI({ apiKey }));
+const geminiClients = [
+  process.env.GEMINI_API_KEY || '',
+  process.env.GEMINI_API_KEY_2 || '',
+]
+  .map((apiKey, i) => ({ apiKey, account: `gemini-${i + 1}` }))
+  .filter((e) => Boolean(e.apiKey))
+  .map((e) => ({ client: new GoogleGenAI({ apiKey: e.apiKey }), account: e.account }));
 
 const OPENROUTER_MODELS = [
   'nvidia/nemotron-nano-12b-v2-vl:free',
@@ -226,7 +234,7 @@ RULES:
 - The user may provide a scale reference hint: "${referenceObjectHint || 'none'}". Use it if visible.
 - Length/weight must be ESTIMATES clearly derived from proportions; use realistic ranges.`;
 
-  const attempts: { name: string; run: () => Promise<unknown> }[] = [];
+  const attempts: { name: string; quotaAccount?: string; run: () => Promise<unknown> }[] = [];
 
   if (OPENAI_KEY) {
     attempts.push({
@@ -246,10 +254,11 @@ RULES:
     });
   }
 
-  for (const client of geminiClients) {
+  for (const { client, account } of geminiClients) {
     for (const model of GEMINI_MODELS) {
       attempts.push({
         name: `gemini:${model}`,
+        quotaAccount: account,
         run: () => geminiVisionCall(client, model, prompt, cleanBase64, mimeType),
       });
     }
@@ -279,18 +288,44 @@ RULES:
 
   const errors: string[] = [];
   for (const attempt of attempts) {
+    // Shared quota guard (server/utils/providerQuota.ts): every Gemini
+    // attempt, including retries and model fallbacks, takes a NEW
+    // reservation against the account it actually calls. A reservation
+    // failure or store error fails closed for that attempt only; other
+    // providers still run.
+    if (attempt.quotaAccount) {
+      let reservation;
+      try {
+        reservation = await geminiQuota.reserve({
+          account: attempt.quotaAccount,
+          requestId: randomUUID(),
+          now: Date.now(),
+        });
+      } catch {
+        reservation = null;
+      }
+      if (!reservation?.allowed) {
+        errors.push(`${attempt.name}: shared Gemini quota unavailable (${reservation?.code ?? 'guard_blocked'})`);
+        continue;
+      }
+    }
     try {
       const parsed = await attempt.run();
       return res.json(stamp(parsed, attempt.name));
     } catch (err: any) {
       const message = err?.message || String(err);
+      if (attempt.quotaAccount && isQuotaError(err)) {
+        geminiQuota.recordQuotaFailure(attempt.quotaAccount, Date.now());
+      }
       errors.push(`${attempt.name}: ${message}`);
       console.error(`Vision ${attempt.name} failed:`, message);
     }
   }
 
+  // Provider error details stay in the server log; clients get a generic
+  // message so internal provider errors are not leaked.
+  console.error('All vision providers failed:', errors.join(' | '));
   return res.status(502).json({
     error: 'All configured AI vision providers failed. Please try again.',
-    detail: errors.slice(-3),
   });
 });

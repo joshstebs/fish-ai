@@ -50,12 +50,40 @@ export async function fetchBillingStatus(): Promise<BillingStatus> {
   }
 }
 
-export async function startCheckout(email: string): Promise<{ url: string }> {
+export type BillingPlan = 'monthly' | 'annual';
+
+export interface PlanOptionInfo {
+  plan: BillingPlan;
+  available: boolean;
+  trialDays: number;
+}
+
+// The annual plan is only offered when the server reports it available
+// (STRIPE_PRICE_ID_ANNUAL set). Any failure hides the annual option and
+// leaves the monthly flow exactly as it was.
+export async function fetchPlanOptions(): Promise<PlanOptionInfo[]> {
+  try {
+    const response = await fetch('/api/billing/plans', { credentials: 'same-origin' });
+    if (!response.ok) return [];
+    const data = await response.json().catch(() => ({}));
+    if (!Array.isArray(data?.plans)) return [];
+    return data.plans.filter(
+      (p: PlanOptionInfo) => p && (p.plan === 'monthly' || p.plan === 'annual'),
+    );
+  } catch {
+    return [];
+  }
+}
+
+export async function startCheckout(
+  email: string,
+  plan: BillingPlan = 'monthly',
+): Promise<{ url: string }> {
   const response = await fetch('/api/billing/checkout', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'same-origin',
-    body: JSON.stringify({ email }),
+    body: JSON.stringify({ email, plan }),
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok || typeof data?.url !== 'string') {
