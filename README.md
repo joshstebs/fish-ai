@@ -61,6 +61,32 @@ Notes:
 - Function max duration is set to 60s in `vercel.json` (Hobby plan limit) for Gemini's response time.
 - No other keys needed: weather is Open-Meteo, solunar is computed locally.
 
+### Shared Gemini quota and provider accounts
+
+All Gemini calls share per-account daily budgets guarded by
+`server/utils/providerQuota.ts`. A budget belongs to a provider ACCOUNT, not
+to an API key slot: two keys from the same Google Cloud project share one
+quota. Configure the mapping explicitly when the keys differ:
+
+- `GEMINI_ACCOUNT_ID`: account identity shared by both keys.
+- `GEMINI_KEY_1_ACCOUNT_ID` / `GEMINI_KEY_2_ACCOUNT_ID`: per-key overrides.
+- With nothing set, both keys fall back to ONE shared identity
+  (`gemini-shared`), the fail-safe direction for keys owned by one person.
+- `GEMINI_DAILY_REQUEST_LIMIT`: per-account daily ceiling (default 1000).
+- `GEMINI_QUOTA_COOLDOWN_MS`: per-account cooldown after a provider quota
+  error (default 60000).
+- `GEMINI_QUOTA_STORE_FILE`: persist quota accounting to a JSON file
+  (single host, survives restarts). Without it the store is in-memory and
+  single-instance only.
+- `GEMINI_QUOTA_REQUIRE_DURABLE=1`: refuse all reservations unless a
+  durable backend (the file store above, or the Durable Object backend on
+  the Cloudflare compatibility branch) is configured.
+- `DUNNING_STORE_FILE`: persist failed-payment dunning records the same
+  way, so a restart no longer risks a duplicate day-0 email.
+- `RATE_LIMIT_MAX_ENTRIES`: hard cap on rate-limit buckets (default
+  10000). At capacity, new keys are refused fail-closed; active buckets
+  are never evicted.
+
 ### Command Center health
 
 Set a server-only `FISH_OPERATIONS_TOKEN` of at least 32 characters, distinct from

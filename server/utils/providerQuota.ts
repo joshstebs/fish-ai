@@ -5,8 +5,7 @@
 // extends the PR #63 data-engine pattern. Adapted here, not copied: the
 // pure reservation decision, stored-state validation, replay cache and
 // store contract follow PR #65's semantics, re-implemented in FishAI's own
-// code and sized for two Gemini accounts. FishAI does not depend on the
-// SportsEdge quota service at runtime.
+// code. FishAI does not depend on the SportsEdge quota service at runtime.
 //
 // Safeguards carried over from PR #65:
 // - Atomic reservations: a reservation is one serialized operation, never
@@ -14,30 +13,54 @@
 // - Authoritative account limits: the budget lives in server configuration
 //   (env), validated at startup. Callers cannot raise it, and an invalid
 //   limit (NaN, negative, zero) is a configuration error, never "unlimited".
-// - Per-account budgets: GEMINI_API_KEY and GEMINI_API_KEY_2 are separate
-//   provider accounts, so each gets its own budget ('gemini-1', 'gemini-2').
-//   Every attempt, including retries and model fallbacks, takes a NEW
-//   reservation against the account it actually calls. A retry is never
-//   free, and an exhausted account is never re-charged by replaying it.
 // - Replay protection: a reservation carries a request id. Re-submitting
-//   the same id returns the original decision without charging again.
+//   the same id returns the original decision without charging again. The
+//   cached-decision cache is bounded, but eviction never re-opens the
+//   spend: a separate bounded tombstone set remembers every request id for
+//   the whole accounting window (UTC day), and a replay whose cached
+//   decision was evicted is refused fail-closed instead of re-reserving.
 // - Corrupt-state rejection: stored counters are validated before use. A
 //   negative or NaN counter would silently raise the remaining budget, so
 //   malformed state refuses (fail closed) instead of resetting to zero.
-// - Bounded storage: the replay cache is capped per account, and the
-//   account map is capped, so quota state cannot grow without limit.
+// - Bounded storage: the replay decision cache is capped per account, the
+//   request-id tombstone set is capped per account, and the account map
+//   is capped, so quota state cannot grow without limit.
 // - Fail closed: any store error produces a refusal (degraded), never an
 //   allowance made without a trustworthy reservation.
 //
-// Deployment honesty: the shipped backend is in-memory, serialized inside
-// one Node process. That is a documented SINGLE-INSTANCE mode only. It does
-// not protect the shared accounts across serverless instances. When
-// GEMINI_QUOTA_REQUIRE_DURABLE=1 is set and no durable backend is wired,
-// the store refuses every reservation (the PR #65 'refusing' pattern) so a
-// multi-instance deployment cannot silently run on per-instance counters.
-// Choosing the durable backend (Cloudflare Durable Object, Redis, or a DB
-// transaction implementing QuotaStore) is an owner decision; see the
-// launch checklist.
+// Provider-account identity (correction, 2026-11-29): a budget belongs to a
+// provider ACCOUNT, not to an API key slot. A key slot is just a credential;
+// two keys issued for the same Google Cloud project share that project's
+// quota, so keying budgets by slot would double the effective allowance and
+// let a fallback key bypass an exhausted account. Accounts are therefore
+// resolved explicitly:
+//   GEMINI_KEY_1_ACCOUNT_ID / GEMINI_KEY_2_ACCOUNT_ID  (per-key override)
+//   GEMINI_ACCOUNT_ID                                  (shared, both keys)
+// When neither is set, BOTH keys fall back to ONE shared identity
+// ('gemini-shared'). That fallback is deliberate: Josh's keys are issued to
+// one owner and most often belong to one project, so sharing is the
+// fail-safe direction (it can only under-spend a truly separate second
+// account, never overspend a shared one). Operators with keys from two
+// genuinely different projects set the per-key ids to get separate budgets.
+// Every reservation, retry, model fallback, cooldown and quota-exhaustion
+// decision keys off the resolved account identity, never the slot.
+//
+// Backends behind the QuotaStore interface:
+// - MemoryQuotaStore: single-process, serialized in memory. SINGLE-INSTANCE
+//   mode only; it does not protect shared accounts across instances.
+// - FileQuotaStore: same serialized logic, persisted to a JSON file with
+//   atomic temp-file-plus-rename writes. Suitable for a single host (e.g.
+//   the Oracle deployment) and survives restarts. Still single-host: two
+//   processes must not share one file concurrently.
+// - RefusingQuotaStore: refuses everything. Used when
+//   GEMINI_QUOTA_REQUIRE_DURABLE=1 is set and no durable backend is wired,
+//   so a multi-instance deployment cannot silently run on per-instance
+//   counters (the PR #65 'refusing' pattern). A file store configured via
+//   GEMINI_QUOTA_STORE_FILE satisfies REQUIRE_DURABLE for single-host
+//   deployments. The multi-instance durable backend is the Cloudflare
+//   Durable Object implementation on the feat/cloudflare-compat branch.
+
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 
 export interface QuotaUsage {
   day: string; // YYYY-MM-DD (UTC)
@@ -151,6 +174,47 @@ export function applyReservation(
   };
 }
 
+// ---------------------------------------------------------------------------
+// Provider-account identity mapping
+// ---------------------------------------------------------------------------
+
+export const DEFAULT_GEMINI_ACCOUNT_ID = 'gemini-shared';
+const ACCOUNT_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+
+function cleanAccountId(raw: string | undefined): string | null {
+  if (raw === undefined) return null;
+  const v = raw.trim();
+  return ACCOUNT_ID_RE.test(v) ? v : null;
+}
+
+/**
+ * Resolve the provider-account identity for a Gemini key slot (1 or 2).
+ * Per-key env wins, then the shared GEMINI_ACCOUNT_ID, then the single
+ * shared default. The slot itself is never used as an account identity.
+ */
+export function geminiAccountForSlot(slot: 1 | 2, env: NodeJS.ProcessEnv = process.env): string {
+  const perKey = cleanAccountId(slot === 1 ? env.GEMINI_KEY_1_ACCOUNT_ID : env.GEMINI_KEY_2_ACCOUNT_ID);
+  if (perKey) return perKey;
+  const shared = cleanAccountId(env.GEMINI_ACCOUNT_ID);
+  if (shared) return shared;
+  return DEFAULT_GEMINI_ACCOUNT_ID;
+}
+
+/** Both slots' resolved identities, and whether they share one budget. */
+export function geminiAccountIdentities(env: NodeJS.ProcessEnv = process.env): {
+  slot1: string;
+  slot2: string;
+  shared: boolean;
+} {
+  const slot1 = geminiAccountForSlot(1, env);
+  const slot2 = geminiAccountForSlot(2, env);
+  return { slot1, slot2, shared: slot1 === slot2 };
+}
+
+// ---------------------------------------------------------------------------
+// Stores
+// ---------------------------------------------------------------------------
+
 export interface ReserveRequest {
   account: string;
   requestId: string;
@@ -164,40 +228,62 @@ export interface QuotaStore {
   cooldownUntil(account: string): number;
 }
 
-const REPLAY_CACHE_MAX = 200; // per account, as in PR #65's Durable Object
+const REPLAY_CACHE_MAX = 200; // cached decisions per account, as in PR #65's Durable Object
+const SEEN_IDS_MAX = 10_000; // request-id tombstones per account per day
 const MAX_ACCOUNTS = 100;
+
+interface ReplayEntry {
+  result: ReservationResult;
+  day: string;
+}
 
 interface AccountState {
   usage: unknown; // validated on every use; unknown so corrupt state can be injected/detected
-  replay: { id: string; result: ReservationResult }[];
+  replay: Map<string, ReplayEntry>;
+  seen: Map<string, string>; // request id -> accounting day it was charged in
   cooldownUntil: number;
 }
 
+function refused(req: ReserveRequest, message: string): ReservationResult {
+  return {
+    allowed: false,
+    code: 'guard_blocked',
+    degraded: true,
+    message,
+    usage: { day: utcDay(req.now), requests: 0 },
+    remainingRequests: null,
+  };
+}
+
 /**
- * Single-process store. Reservations are serialized on a promise chain, so
- * the check-and-charge is atomic within this process. Correct for one
- * instance only; see the header note.
+ * Serialized reservation logic shared by the memory and file backends.
+ * Reservations run on a promise chain, so check-and-charge is atomic
+ * within the process. Subclasses only add persistence.
  */
-export class MemoryQuotaStore implements QuotaStore {
-  readonly kind = 'memory' as const;
-  private accounts = new Map<string, AccountState>();
+abstract class SerializedQuotaStore implements QuotaStore {
+  abstract readonly kind: 'memory' | 'atomic';
+  protected accounts = new Map<string, AccountState>();
   private chain: Promise<unknown> = Promise.resolve();
+  /** Set when persisted state could not be trusted at load: fail closed. */
+  protected loadError: string | null = null;
 
   constructor(
-    private limits: QuotaLimits,
-    private cooldownMs: number,
+    protected limits: QuotaLimits,
+    protected cooldownMs: number,
   ) {
     validateQuotaLimits(limits);
   }
 
-  private stateFor(account: string): AccountState {
+  protected persist(): void {}
+
+  protected stateFor(account: string): AccountState {
     let s = this.accounts.get(account);
     if (!s) {
       if (this.accounts.size >= MAX_ACCOUNTS) {
         // Bounded storage: refuse to track new accounts rather than grow.
         throw new QuotaConfigurationError('accounts', `account map is full (${MAX_ACCOUNTS})`);
       }
-      s = { usage: null, replay: [], cooldownUntil: 0 };
+      s = { usage: null, replay: new Map(), seen: new Map(), cooldownUntil: 0 };
       this.accounts.set(account, s);
     }
     return s;
@@ -206,8 +292,16 @@ export class MemoryQuotaStore implements QuotaStore {
   reserve(req: ReserveRequest): Promise<ReservationResult> {
     const run = async (): Promise<ReservationResult> => {
       try {
+        if (this.loadError) {
+          return refused(req, `quota store state is corrupt, refusing to spend (${this.loadError})`);
+        }
         const state = this.stateFor(req.account);
         const day = utcDay(req.now);
+        // Replay records are tied to the accounting window: ids charged in
+        // an earlier day can no longer double-spend (the budget they were
+        // charged against has rolled over), so they are pruned here.
+        for (const [id, d] of state.seen) if (d !== day) state.seen.delete(id);
+        for (const [id, e] of state.replay) if (e.day !== day) state.replay.delete(id);
         if (state.cooldownUntil > req.now) {
           return {
             allowed: false,
@@ -217,22 +311,33 @@ export class MemoryQuotaStore implements QuotaStore {
             remainingRequests: null,
           };
         }
-        const prior = state.replay.find((e) => e.id === req.requestId);
+        const prior = state.replay.get(req.requestId);
         if (prior) return { ...prior.result, replayed: true };
+        if (state.seen.has(req.requestId)) {
+          // This id was already charged in this window, but its cached
+          // decision was evicted. Re-reserving would double-spend, so the
+          // replay is refused fail-closed; the caller may retry with a
+          // fresh request id for a genuinely new request.
+          return refused(req, 'replay of an already-charged request id (cached decision evicted), refusing to reserve twice');
+        }
+        if (state.seen.size >= SEEN_IDS_MAX) {
+          return refused(req, 'request-id tombstone store is full for this account and window, refusing');
+        }
         const result = applyReservation(state.usage, { day, limits: this.limits });
         if (result.allowed) state.usage = result.usage;
-        state.replay = [...state.replay.filter((e) => e.id !== req.requestId), { id: req.requestId, result }].slice(-REPLAY_CACHE_MAX);
+        state.seen.set(req.requestId, day);
+        state.replay.set(req.requestId, { result, day });
+        if (state.replay.size > REPLAY_CACHE_MAX) {
+          // Evict the oldest cached decision only; its tombstone stays, so
+          // a later replay of that id still cannot double-spend.
+          const oldest = state.replay.keys().next();
+          if (!oldest.done) state.replay.delete(oldest.value);
+        }
+        this.persist();
         return result;
       } catch (error) {
         // Fail closed: a store problem is a refusal, never an allowance.
-        return {
-          allowed: false,
-          code: 'guard_blocked',
-          degraded: true,
-          message: `quota store failed, refusing (${(error as Error).message})`,
-          usage: { day: utcDay(req.now), requests: 0 },
-          remainingRequests: null,
-        };
+        return refused(req, `quota store failed, refusing (${(error as Error).message})`);
       }
     };
     const result = this.chain.then(run, run);
@@ -243,6 +348,7 @@ export class MemoryQuotaStore implements QuotaStore {
   recordQuotaFailure(account: string, now: number): void {
     try {
       this.stateFor(account).cooldownUntil = now + this.cooldownMs;
+      this.persist();
     } catch {
       // Bounded map full: nothing to record against; reservations for new
       // accounts already fail closed in reserve().
@@ -255,7 +361,10 @@ export class MemoryQuotaStore implements QuotaStore {
 
   // Test/introspection helpers.
   replayCacheSize(account: string): number {
-    return this.accounts.get(account)?.replay.length ?? 0;
+    return this.accounts.get(account)?.replay.size ?? 0;
+  }
+  seenCount(account: string): number {
+    return this.accounts.get(account)?.seen.size ?? 0;
   }
   accountCount(): number {
     return this.accounts.size;
@@ -266,6 +375,101 @@ export class MemoryQuotaStore implements QuotaStore {
   }
   setRawUsageForTest(account: string, raw: unknown): void {
     this.stateFor(account).usage = raw;
+  }
+}
+
+/** Single-process in-memory backend. Single-instance mode only. */
+export class MemoryQuotaStore extends SerializedQuotaStore {
+  readonly kind = 'memory' as const;
+}
+
+// ---------------------------------------------------------------------------
+// File-backed backend (restart recovery, single host)
+// ---------------------------------------------------------------------------
+
+interface PersistedAccount {
+  usage: unknown;
+  cooldownUntil: number;
+  replay: [string, ReplayEntry][];
+  seen: [string, string][];
+}
+
+function validatePersistedState(raw: unknown): Map<string, AccountState> {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    throw new QuotaConfigurationError('store', 'quota store file is not an object');
+  }
+  const doc = raw as { version?: unknown; accounts?: unknown };
+  if (doc.version !== 1) throw new QuotaConfigurationError('store', `unsupported quota store version ${String(doc.version)}`);
+  if (typeof doc.accounts !== 'object' || doc.accounts === null || Array.isArray(doc.accounts)) {
+    throw new QuotaConfigurationError('store', 'quota store accounts are not an object');
+  }
+  const accounts = new Map<string, AccountState>();
+  for (const [name, value] of Object.entries(doc.accounts as Record<string, PersistedAccount>)) {
+    if (accounts.size >= MAX_ACCOUNTS) throw new QuotaConfigurationError('store', 'quota store file exceeds the account cap');
+    if (typeof value !== 'object' || value === null) throw new QuotaConfigurationError('store', `account ${name} is not an object`);
+    // Counters are validated strictly: corrupt usage poisons the file.
+    parseStoredUsage(value.usage);
+    if (!isFiniteNumber(value.cooldownUntil) || value.cooldownUntil < 0) {
+      throw new QuotaConfigurationError('store', `account ${name} has an invalid cooldown`);
+    }
+    if (!Array.isArray(value.replay) || !Array.isArray(value.seen)) {
+      throw new QuotaConfigurationError('store', `account ${name} has invalid replay state`);
+    }
+    const replay = new Map<string, ReplayEntry>();
+    for (const entry of value.replay) {
+      if (!Array.isArray(entry) || typeof entry[0] !== 'string' || typeof entry[1] !== 'object' || entry[1] === null) continue;
+      if (typeof (entry[1] as ReplayEntry).result?.allowed !== 'boolean' || !isIsoDay((entry[1] as ReplayEntry).day)) continue;
+      replay.set(entry[0], entry[1] as ReplayEntry);
+    }
+    const seen = new Map<string, string>();
+    for (const entry of value.seen) {
+      if (Array.isArray(entry) && typeof entry[0] === 'string' && isIsoDay(entry[1])) seen.set(entry[0], entry[1]);
+    }
+    accounts.set(name, { usage: value.usage ?? null, replay, seen, cooldownUntil: value.cooldownUntil });
+  }
+  return accounts;
+}
+
+/**
+ * File-backed backend: accounting survives a restart on a single host.
+ * Writes are atomic (temp file in the same directory, then rename), so a
+ * crash mid-write cannot leave a torn file. A corrupt file is rejected
+ * fail-closed: every reservation is refused and the file is left untouched
+ * for inspection, rather than being silently reset to a fresh budget.
+ */
+export class FileQuotaStore extends SerializedQuotaStore {
+  readonly kind = 'atomic' as const;
+
+  constructor(
+    limits: QuotaLimits,
+    cooldownMs: number,
+    private filePath: string,
+  ) {
+    super(limits, cooldownMs);
+    if (existsSync(filePath)) {
+      try {
+        const parsed: unknown = JSON.parse(readFileSync(filePath, 'utf8'));
+        this.accounts = validatePersistedState(parsed);
+      } catch (error) {
+        this.loadError = (error as Error).message;
+      }
+    }
+  }
+
+  protected override persist(): void {
+    if (this.loadError) return; // never overwrite a corrupt file we refused
+    const accounts: Record<string, PersistedAccount> = {};
+    for (const [name, s] of this.accounts) {
+      accounts[name] = {
+        usage: s.usage,
+        cooldownUntil: s.cooldownUntil,
+        replay: [...s.replay.entries()],
+        seen: [...s.seen.entries()],
+      };
+    }
+    const tmp = `${this.filePath}.tmp-${process.pid}`;
+    writeFileSync(tmp, JSON.stringify({ version: 1, accounts }), 'utf8');
+    renameSync(tmp, this.filePath);
   }
 }
 
@@ -315,12 +519,19 @@ export function geminiQuotaLimits(env: NodeJS.ProcessEnv = process.env): QuotaLi
 }
 
 export function createGeminiQuotaStore(env: NodeJS.ProcessEnv = process.env): QuotaStore {
+  const limits = geminiQuotaLimits(env);
+  const cooldownMs = positiveInt(env.GEMINI_QUOTA_COOLDOWN_MS, 60_000);
+  if (env.GEMINI_QUOTA_STORE_FILE) {
+    // A configured file store is the durable backend for a single host; it
+    // satisfies GEMINI_QUOTA_REQUIRE_DURABLE in that topology.
+    return new FileQuotaStore(limits, cooldownMs, env.GEMINI_QUOTA_STORE_FILE);
+  }
   if (env.GEMINI_QUOTA_REQUIRE_DURABLE === '1') {
-    // No durable backend is wired in this repo yet, so requiring one means
-    // refusing rather than silently falling back to per-instance memory.
+    // No durable backend is wired, so requiring one means refusing rather
+    // than silently falling back to per-instance memory.
     return new RefusingQuotaStore();
   }
-  return new MemoryQuotaStore(geminiQuotaLimits(env), positiveInt(env.GEMINI_QUOTA_COOLDOWN_MS, 60_000));
+  return new MemoryQuotaStore(limits, cooldownMs);
 }
 
 export const geminiQuota: QuotaStore = createGeminiQuotaStore();

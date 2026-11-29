@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { GoogleGenAI } from '@google/genai';
 import { fetchWithTimeout, withTimeout } from '../utils/timeoutFetch.js';
 import { randomUUID } from 'node:crypto';
-import { geminiQuota, isQuotaError } from '../utils/providerQuota.js';
+import { geminiAccountForSlot, geminiQuota, isQuotaError } from '../utils/providerQuota.js';
+import { SingleFlight, visionRequestFingerprint } from '../utils/inflight.js';
 
 export const aiRouter = Router();
 
@@ -38,13 +39,22 @@ const GEMINI_MODELS = process.env.GEMINI_MODEL
 const OPENROUTER_KEY = process.env.OPENROUTER_API_KEY || '';
 const GROQ_KEY = process.env.GROQ_API_KEY || '';
 
+// Each client is labelled with its provider-ACCOUNT identity, resolved by
+// geminiAccountForSlot: a slot is a credential, not an account. Two keys
+// from the same Google Cloud project resolve to the same identity and
+// share one authoritative quota budget (see providerQuota.ts).
 const geminiClients = [
   process.env.GEMINI_API_KEY || '',
   process.env.GEMINI_API_KEY_2 || '',
 ]
-  .map((apiKey, i) => ({ apiKey, account: `gemini-${i + 1}` }))
+  .map((apiKey, i) => ({ apiKey, account: geminiAccountForSlot((i + 1) as 1 | 2) }))
   .filter((e) => Boolean(e.apiKey))
   .map((e) => ({ client: new GoogleGenAI({ apiKey: e.apiKey }), account: e.account }));
+
+// Identical concurrent vision requests share one dispatch chain
+// (single-flight, server/utils/inflight.ts): one set of quota reservations
+// for the one chain that actually calls providers.
+const visionFlight = new SingleFlight<unknown>();
 
 const OPENROUTER_MODELS = [
   'nvidia/nemotron-nano-12b-v2-vl:free',
@@ -286,46 +296,60 @@ RULES:
     });
   }
 
-  const errors: string[] = [];
-  for (const attempt of attempts) {
-    // Shared quota guard (server/utils/providerQuota.ts): every Gemini
-    // attempt, including retries and model fallbacks, takes a NEW
-    // reservation against the account it actually calls. A reservation
-    // failure or store error fails closed for that attempt only; other
-    // providers still run.
-    if (attempt.quotaAccount) {
-      let reservation;
+  // One dispatch chain: walk the provider attempts in order and return the
+  // first successful parse. Shared quota guard (providerQuota.ts): every
+  // Gemini attempt, including retries and model fallbacks, takes a NEW
+  // reservation against the provider ACCOUNT it actually calls (account
+  // identity, not key slot). A reservation failure or store error fails
+  // closed for that attempt only; other providers still run.
+  const runVisionAttempts = async (): Promise<unknown> => {
+    const errors: string[] = [];
+    for (const attempt of attempts) {
+      if (attempt.quotaAccount) {
+        let reservation;
+        try {
+          reservation = await geminiQuota.reserve({
+            account: attempt.quotaAccount,
+            requestId: randomUUID(),
+            now: Date.now(),
+          });
+        } catch {
+          reservation = null;
+        }
+        if (!reservation?.allowed) {
+          errors.push(`${attempt.name}: shared Gemini quota unavailable (${reservation?.code ?? 'guard_blocked'})`);
+          continue;
+        }
+      }
       try {
-        reservation = await geminiQuota.reserve({
-          account: attempt.quotaAccount,
-          requestId: randomUUID(),
-          now: Date.now(),
-        });
-      } catch {
-        reservation = null;
-      }
-      if (!reservation?.allowed) {
-        errors.push(`${attempt.name}: shared Gemini quota unavailable (${reservation?.code ?? 'guard_blocked'})`);
-        continue;
+        const parsed = await attempt.run();
+        return stamp(parsed, attempt.name);
+      } catch (err: any) {
+        const message = err?.message || String(err);
+        if (attempt.quotaAccount && isQuotaError(err)) {
+          geminiQuota.recordQuotaFailure(attempt.quotaAccount, Date.now());
+        }
+        errors.push(`${attempt.name}: ${message}`);
+        console.error(`Vision ${attempt.name} failed:`, message);
       }
     }
-    try {
-      const parsed = await attempt.run();
-      return res.json(stamp(parsed, attempt.name));
-    } catch (err: any) {
-      const message = err?.message || String(err);
-      if (attempt.quotaAccount && isQuotaError(err)) {
-        geminiQuota.recordQuotaFailure(attempt.quotaAccount, Date.now());
-      }
-      errors.push(`${attempt.name}: ${message}`);
-      console.error(`Vision ${attempt.name} failed:`, message);
-    }
-  }
+    // Provider error details stay in the server log; clients get a generic
+    // message so internal provider errors are not leaked.
+    console.error('All vision providers failed:', errors.join(' | '));
+    throw new Error('ALL_PROVIDERS_FAILED');
+  };
 
-  // Provider error details stay in the server log; clients get a generic
-  // message so internal provider errors are not leaked.
-  console.error('All vision providers failed:', errors.join(' | '));
-  return res.status(502).json({
-    error: 'All configured AI vision providers failed. Please try again.',
-  });
+  // Single-flight: identical concurrent requests join this one chain
+  // instead of each dispatching (and reserving) separately.
+  try {
+    const result = await visionFlight.run(
+      visionRequestFingerprint({ imageBase64: cleanBase64, mimeType, location, referenceObjectHint }),
+      runVisionAttempts,
+    );
+    return res.json(result);
+  } catch {
+    return res.status(502).json({
+      error: 'All configured AI vision providers failed. Please try again.',
+    });
+  }
 });

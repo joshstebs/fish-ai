@@ -1,15 +1,25 @@
 // In-memory sliding-window rate limiter (no deps).
 // Guards the free AI + auth endpoints from abuse so quota survives real use.
 //
-// Memory bound: the bucket map is strictly capped. Expired buckets are
-// pruned on access (throttled sweep), and when a new key would exceed the
-// cap, expired buckets are evicted first and then the least recently used
-// bucket, so the map can never grow past MAX_ENTRIES no matter how many
-// unique keys arrive. Recently active keys survive preferentially because
-// every access refreshes a bucket's position in the map's insertion order.
+// Memory bound and eviction policy (corrected 2026-11-29): the bucket map
+// is strictly capped, but capacity pressure must never reset an active
+// protection. The earlier design evicted the least recently used bucket
+// when the cap was hit, which silently cleared a still-active key's hit
+// history and let an attacker (or a flood of unique keys) reset limits.
+// Now:
+// - Expired buckets (window fully elapsed) may be pruned, on access and in
+//   a throttled sweep. Pruning an expired bucket loses nothing: its window
+//   had already reset.
+// - A bucket whose window is still active is NEVER evicted to make room,
+//   whether or not it is currently over its limit.
+// - When the map is at the hard cap and no expired bucket can be pruned,
+//   a NEW key is refused fail-closed (reported as limited, with a retry
+//   hint) instead of displacing an active bucket. Existing keys are
+//   unaffected. Capacity refusals are counted and can be observed via
+//   rateLimitCapacityRejections() and an optional log hook.
 // State is per-process: on serverless/multi-instance deployments each
-// instance enforces its own cap; the bound is about memory safety, not a
-// globally shared limit.
+// instance enforces its own cap; the bound is about memory safety and
+// protection integrity, not a globally shared limit.
 
 type Bucket = { hits: number[]; resetAt: number };
 
@@ -25,6 +35,9 @@ const buckets = new Map<string, Bucket>();
 const PRUNE_INTERVAL = 60_000;
 let lastPrune = Date.now();
 
+let capacityRejections = 0;
+let capacityHook: ((key: string, size: number, cap: number) => void) | null = null;
+
 function pruneExpired(now: number): void {
   for (const [k, v] of buckets) {
     if (v.resetAt < now) buckets.delete(k);
@@ -38,16 +51,13 @@ function prune(): void {
   pruneExpired(now);
 }
 
-// Make room for one new key: expired buckets first, then least recently
-// used (front of the map), until there is space. Deterministic.
-function enforceCap(): void {
-  if (buckets.size < maxEntries) return;
-  pruneExpired(Date.now());
-  while (buckets.size >= maxEntries) {
-    const oldest = buckets.keys().next();
-    if (oldest.done) break;
-    buckets.delete(oldest.value);
-  }
+// Ensure there is room for one new key WITHOUT evicting an active bucket.
+// Returns false when the cap is reached and nothing is prunable: the new
+// key must be refused fail-closed by the caller.
+function ensureCapacity(now: number): boolean {
+  if (buckets.size < maxEntries) return true;
+  pruneExpired(now);
+  return buckets.size < maxEntries;
 }
 
 export function rateLimit(key: string, limit: number, windowMs: number): { ok: boolean; remaining: number; retryAfterMs: number } {
@@ -55,11 +65,21 @@ export function rateLimit(key: string, limit: number, windowMs: number): { ok: b
   const now = Date.now();
   let b = buckets.get(key);
   if (!b) {
-    enforceCap();
+    if (!ensureCapacity(now)) {
+      capacityRejections += 1;
+      if (capacityHook) {
+        try {
+          capacityHook(key, buckets.size, maxEntries);
+        } catch {
+          // A broken observability hook must never break rate limiting.
+        }
+      } else if (capacityRejections === 1 || capacityRejections % 100 === 0) {
+        console.warn(`[rate-limit] store at capacity (${maxEntries}); refusing new key fail-closed (total refusals: ${capacityRejections})`);
+      }
+      return { ok: false, remaining: 0, retryAfterMs: windowMs };
+    }
     b = { hits: [], resetAt: now + windowMs };
-  } else {
-    // Refresh LRU position so active keys are evicted last.
-    buckets.delete(key);
+    buckets.set(key, b);
   }
   if (b.resetAt < now) {
     b.hits = [];
@@ -67,7 +87,6 @@ export function rateLimit(key: string, limit: number, windowMs: number): { ok: b
   }
   b.hits = b.hits.filter(t => t > now - windowMs);
   b.hits.push(now);
-  buckets.set(key, b);
   // allow exactly `limit` requests per window; reject the one after
   const over = b.hits.length > limit;
   return { ok: !over, remaining: Math.max(0, limit - b.hits.length), retryAfterMs: b.resetAt - now };
@@ -94,13 +113,26 @@ export function rateLimitMaxEntries(): number {
   return maxEntries;
 }
 
+/** New keys refused because the store was at capacity with nothing prunable. */
+export function rateLimitCapacityRejections(): number {
+  return capacityRejections;
+}
+
+/** Optional observability hook, called on every capacity refusal. */
+export function setRateLimitCapacityHook(hook: ((key: string, size: number, cap: number) => void) | null): void {
+  capacityHook = hook;
+}
+
 export function setRateLimitMaxEntriesForTest(n: number): void {
   maxEntries = Math.max(1, Math.floor(n));
-  enforceCap();
+  // Shrinking the cap never evicts active buckets; expired ones may go.
+  pruneExpired(Date.now());
 }
 
 export function resetRateLimitForTest(): void {
   buckets.clear();
   maxEntries = maxEntriesFromEnv();
   lastPrune = Date.now();
+  capacityRejections = 0;
+  capacityHook = null;
 }

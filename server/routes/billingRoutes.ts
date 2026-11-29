@@ -12,9 +12,9 @@ import {
 } from '../utils/session.js';
 import { planForPriceId, planOptions, resolveCheckoutPrice } from '../utils/plans.js';
 import {
-  InMemoryDunningStore,
   LogDunningMailer,
   ResendDunningMailer,
+  createDunningStore,
   entitlementDuringGrace,
   graceDaysFromEnv,
   processDunningRecord,
@@ -45,8 +45,9 @@ function isEntitled(sub: Stripe.Subscription): boolean {
 }
 
 // Dunning state for failed payments (see server/utils/dunning.ts). Exported
-// so tests can observe the records the webhook handler creates.
-export const dunningStore: DunningStore = new InMemoryDunningStore();
+// so tests can observe the records the webhook handler creates. File-backed
+// when DUNNING_STORE_FILE is set, so restarts keep the records.
+export const dunningStore: DunningStore = createDunningStore();
 
 function dunningMailer(): DunningMailer {
   return resend
