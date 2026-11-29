@@ -35,6 +35,15 @@ test('shop HTML exposes the complete catalog and working page links', async () =
 test('homepage has the default setup content and retains client bootstrapping', async () => {
   const html = await readFile('dist/index.html', 'utf8');
   assert.match(html, /Set your water, get your report/);
+  assert.match(html, /Explore without setup/);
   assert.match(html, /type="module"[^>]*src="\/assets\//);
   assert.ok(!html.includes('Sign-in required to view this page'));
+});
+
+test('homepage structured data matches the paid boundary and CAD checkout price', async () => {
+  const html = await readFile('dist/index.html', 'utf8');
+  assert.match(html, /"priceCurrency":"CAD"/);
+  assert.match(html, /FishAI Pro covers AI catch-photo estimation/);
+  assert.doesNotMatch(html, /"priceCurrency":"USD"/);
+  assert.doesNotMatch(html, /is the best AI fishing app/);
 });
