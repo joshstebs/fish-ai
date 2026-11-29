@@ -16,10 +16,12 @@ export function SetupFlow({
   initial,
   onComplete,
   onCancel,
+  onSkip,
 }: {
   initial: { location: GeoLocation | null; species: SpeciesId; tackle: LureId[] };
   onComplete: (p: { location: GeoLocation; species: SpeciesId; tackle: LureId[] }) => void;
   onCancel?: (() => void) | undefined;
+  onSkip?: (() => void) | undefined;
 }) {
   const [step, setStep] = useState(0);
   const [location, setLocation] = useState<GeoLocation | null>(initial.location);
@@ -108,12 +110,15 @@ export function SetupFlow({
           <p className="mt-2 text-sm text-muted-foreground">
             FishAI pulls live weather, pressure history and solunar timing for this exact water.
           </p>
+          <p className="mt-2 text-xs text-muted-foreground">
+            If you build a live report, the selected water's coordinates are sent to Open-Meteo to retrieve weather.
+          </p>
 
           <button
             type="button"
             onClick={useMyLocation}
             disabled={busy === 'gps'}
-            className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold uppercase tracking-widest text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
+            className="mt-6 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold uppercase tracking-widest text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
           >
             {busy === 'gps' ? <Loader2 className="size-4 animate-spin" /> : <Crosshair className="size-4" />}
             Use my current location
@@ -137,7 +142,7 @@ export function SetupFlow({
             <button
               type="submit"
               disabled={busy === 'search'}
-              className="rounded-lg border border-border px-4 text-sm font-semibold uppercase tracking-widest transition-colors hover:border-primary hover:text-primary disabled:opacity-60"
+              className="min-h-[44px] min-w-[56px] rounded-lg border border-border px-4 text-sm font-semibold uppercase tracking-widest transition-colors hover:border-primary hover:text-primary disabled:opacity-60"
             >
               {busy === 'search' ? <Loader2 className="size-4 animate-spin" /> : 'Find'}
             </button>
@@ -150,7 +155,7 @@ export function SetupFlow({
                   <button
                     type="button"
                     onClick={() => setLocation({ label: r.name, latitude: r.latitude, longitude: r.longitude })}
-                    className="flex w-full items-start gap-3 p-3 text-left transition-colors hover:bg-secondary"
+                    className="flex min-h-[44px] w-full items-start gap-3 p-3 text-left transition-colors hover:bg-secondary"
                   >
                     <MapPin className="mt-0.5 size-4 shrink-0 text-primary" />
                     <span>
@@ -187,7 +192,7 @@ export function SetupFlow({
                 key={s.id}
                 type="button"
                 onClick={() => setSpecies(s.id)}
-                className={`rounded-lg border p-3 text-left text-sm transition-colors ${
+                className={`min-h-[44px] rounded-lg border p-3 text-left text-sm transition-colors ${
                   species === s.id
                     ? 'border-primary bg-primary/10 text-foreground'
                     : 'border-border hover:border-primary/50'
@@ -212,7 +217,7 @@ export function SetupFlow({
                 type="button"
                 aria-pressed={tackle.includes(l.id)}
                 onClick={() => toggleLure(l.id)}
-                className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                className={`min-h-[44px] rounded-full border px-3 py-2 text-xs font-medium transition-colors ${
                   tackle.includes(l.id)
                     ? 'border-primary bg-primary/15 text-primary'
                     : 'border-border text-muted-foreground hover:border-primary/50'
@@ -225,7 +230,7 @@ export function SetupFlow({
           <button
             type="button"
             onClick={() => setTackle(DEFAULT_TACKLE)}
-            className="mt-4 text-xs uppercase tracking-widest text-muted-foreground underline-offset-4 hover:text-primary hover:underline"
+            className="mt-4 min-h-[44px] px-2 text-xs uppercase tracking-widest text-muted-foreground underline-offset-4 hover:text-primary hover:underline"
           >
             Select all
           </button>
@@ -235,14 +240,24 @@ export function SetupFlow({
       {error && <p className="mt-4 text-sm text-destructive">{error}</p>}
 
       <div className="mt-8 flex items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={() => (step === 0 ? onCancel?.() : setStep(step - 1))}
-          className="text-xs font-semibold uppercase tracking-widest text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
-          disabled={step === 0 && !onCancel}
-        >
-          {step === 0 ? 'Cancel' : 'Back'}
-        </button>
+        {step === 0 && onSkip && !initial.location && (
+          <button
+            type="button"
+            onClick={onSkip}
+            className="min-h-[44px] px-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground underline underline-offset-4 transition-colors hover:text-foreground"
+          >
+            Explore without setup
+          </button>
+        )}
+        {(step > 0 || onCancel) ? (
+          <button
+            type="button"
+            onClick={() => (step === 0 ? onCancel?.() : setStep(step - 1))}
+            className="min-h-[44px] px-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground transition-colors hover:text-foreground"
+          >
+            {step === 0 ? 'Cancel' : 'Back'}
+          </button>
+        ) : <span />}
         <button
           type="button"
           disabled={!canContinue}
@@ -250,7 +265,7 @@ export function SetupFlow({
             if (step < 2) return setStep(step + 1);
             if (location) onComplete({ location, species, tackle });
           }}
-          className="rounded-lg bg-primary px-6 py-2.5 text-xs font-semibold uppercase tracking-widest text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
+          className="min-h-[44px] rounded-lg bg-primary px-6 py-2.5 text-xs font-semibold uppercase tracking-widest text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
         >
           {step === 2 ? 'Build my report' : 'Continue'}
         </button>

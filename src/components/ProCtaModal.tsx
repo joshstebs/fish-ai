@@ -182,7 +182,7 @@ export const ProCtaModal: React.FC<ProCtaModalProps> = ({ onClose, onEntitled })
           ) : (
             <>
               <div className="mt-5 flex items-end gap-2">
-                <span className="text-3xl font-black font-mono text-white">$7.99</span>
+                <span className="text-3xl font-black font-mono text-white">$7.99 CAD</span>
                 <span className="text-xs font-mono uppercase text-slate-400 pb-1">/month</span>
               </div>
               <div className="mt-1 flex items-center gap-1.5 text-emerald-400 text-xs font-black uppercase tracking-wider">

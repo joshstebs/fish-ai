@@ -1,3 +1,3 @@
-fishAI is a personal fishing intelligence app.
-Core features: AI fish ID, logbook, insights, spot map, solunar, pressure, tackle assistant, academy.
-Differentiator: real weather + solunar math + private logbook + assistant that answers from your own catches.
+FishAI is a fishing companion with AI catch-photo estimates, a catch logbook, saved fishing spots, weather, solunar timing, tackle tools and beginner guides.
+The core fishing tools are free. FishAI Pro covers AI catch-photo estimation; confirm current price and trial terms in checkout.
+Photo-based species and size estimates are uncertain. Verify species and current regulations independently.
