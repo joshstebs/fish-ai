@@ -3,7 +3,7 @@
 
 ## 0. Pricing (VERIFIED from app code — SettingsView)
 - **Free forever**: catch logbook, spot tracker w/ GPS + real map, live barometric pressure, real solunar tables, tackle box, trophies, livewell timers, beginner guides, assistant.
-- **PRO — $7.99/mo, 7-day free trial, cancel anytime** (Stripe, live): **AI fish photo estimator** (species ID + length/weight estimate with confidence), plus premium support of the learning loop.
+- **PRO — $7.99/mo, 7-day free trial, cancel anytime** (Stripe, live): **AI fish photo estimator** (species ID + length/weight estimate with confidence).
 - **Marketing rule**: NEVER call the whole app "free". Say "free core app" / "free to start" / "AI estimator: 7-day free trial". The trial IS the hook.
 
 ## 1. Positioning (the message, always)
