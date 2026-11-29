@@ -1,0 +1,44 @@
+# FishAI on Cloudflare: EXAMPLE configuration for the compatibility branch.
+#
+# *** DO NOT DEPLOY WITH THIS FILE AS-IS ***
+# - It is named .example on purpose: wrangler will not pick it up.
+# - Nothing on this branch has been deployed, no DNS points anywhere new,
+#   and no paid plan has been enabled. Deployment is an owner decision.
+# - To evaluate locally (owner, later): copy to wrangler.toml, review every
+#   value, and run `wrangler dev` only. Do not run `wrangler deploy`
+#   without explicit approval.
+#
+# What this maps:
+# - The Vite static build (../dist) is served as Workers Static Assets.
+# - The API port surface is cloudflare/worker.ts: only /api/quota/* is
+#   implemented (Durable Object). All other /api/* routes still live in
+#   the Express server and return 501 from the Worker stub until ported.
+#   See cloudflare/README.md for the port list and blockers.
+
+name = "fishai"
+main = "cloudflare/worker.ts"
+compatibility_date = "2026-11-28"
+
+[assets]
+directory = "../dist"
+binding = "ASSETS"
+
+# One Durable Object instance per provider-account identity
+# (idFromName(accountId)): every isolate shares the same object, which is
+# what makes the budget authoritative across instances.
+[durable_objects]
+bindings = [{ name = "QUOTA", class_name = "FishAIQuotaAccount" }]
+
+# SQLite-backed class: the only kind available on the Workers Free plan.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["FishAIQuotaAccount"]
+
+[vars]
+# Authoritative per-account limits live with the object, never in caller
+# requests (same rule as server/utils/providerQuota.ts).
+GEMINI_DAILY_REQUEST_LIMIT = "1000"
+GEMINI_QUOTA_COOLDOWN_MS = "60000"
+
+# Secrets (GEMINI_API_KEY etc.) are NEVER written here. If this is ever
+# deployed, they go in with `wrangler secret put`, by the owner.
