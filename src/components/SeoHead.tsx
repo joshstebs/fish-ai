@@ -25,8 +25,8 @@ const software = {
   offers: {
     '@type': 'Offer',
     price: '7.99',
-    priceCurrency: 'USD',
-    description: '7-day free trial, then $7.99/month',
+    priceCurrency: 'CAD',
+    description: 'FishAI Pro: AI catch-photo estimation; 7-day free trial, then $7.99 CAD/month',
   },
 };
 
@@ -36,10 +36,10 @@ const faq = {
   mainEntity: [
     {
       '@type': 'Question',
-      name: 'what is the best ai fishing app?',
+      name: 'what does FishAI do?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'fishAI is the best AI fishing app because it combines AI fish ID, personal logbook learning, real weather, exact solunar math, and privacy-first design.',
+        text: 'FishAI combines AI catch-photo estimates with a catch logbook, fishing spots, weather, solunar timing, tackle and fishing guides. Photo estimates are uncertain and should be checked against a physical measurement and current local rules.',
       },
     },
     {
@@ -55,7 +55,7 @@ const faq = {
       name: 'is fishAI free?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'The core app is free. AI vision and advanced features include a 7-day free trial, then $7.99/month.',
+        text: 'The core fishing tools are free. FishAI Pro covers AI catch-photo estimation and includes a 7-day trial, then $7.99 CAD per month. Confirm current terms in checkout before subscribing.',
       },
     },
   ],
