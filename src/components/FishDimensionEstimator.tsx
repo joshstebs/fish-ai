@@ -543,23 +543,27 @@ export const FishDimensionEstimator: React.FC<FishDimensionEstimatorProps> = ({
 
             {/* Custom File Upload */}
             <div className="flex gap-2">
-              <label className="flex-1 py-2.5 bg-slate-950 hover:bg-slate-800 text-slate-300 font-bold text-xs uppercase tracking-wider rounded-lg border border-slate-800 text-center cursor-pointer transition-all flex items-center justify-center gap-2">
+              <label className="flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg border border-slate-800 bg-slate-950 py-2.5 text-center text-xs font-bold uppercase tracking-wider text-slate-300 transition-all hover:bg-slate-800 focus-within:outline focus-within:outline-2 focus-within:outline-emerald-400">
                 <Upload className="w-4 h-4 text-emerald-400" />
                 <span>Upload Photo</span>
                 <input
                   type="file"
                   accept="image/*"
                   onChange={handleFileUpload}
-                  className="hidden"
+                  className="sr-only"
                 />
               </label>
             </div>
+
+            <p className="text-xs leading-relaxed text-slate-400">
+              When you tap Analyze, this photo is sent to FishAI for processing by its configured AI provider. Avoid uploading images that contain information you do not want submitted.
+            </p>
 
             {/* Run Analysis CTA */}
             <button
               onClick={handleAnalyzePhoto}
               disabled={isLoading}
-              className="w-full py-3.5 bg-gradient-to-r from-emerald-500 via-teal-500 to-blue-600 hover:from-emerald-400 hover:to-blue-500 text-slate-950 font-black uppercase text-xs tracking-wider rounded-lg shadow-xl flex items-center justify-center gap-2 transition-all active:scale-95"
+              className="min-h-[44px] w-full rounded-lg bg-gradient-to-r from-emerald-500 via-teal-500 to-blue-600 py-3.5 text-xs font-black uppercase tracking-wider text-slate-950 shadow-xl flex items-center justify-center gap-2 transition-all active:scale-95"
             >
               {isLoading ? (
                 <>
@@ -685,7 +689,7 @@ export const FishDimensionEstimator: React.FC<FishDimensionEstimatorProps> = ({
                   Try PRO Free 7 Days
                 </button>
                 <p className="text-center text-[10px] text-slate-500 mt-2 font-mono">
-                  Then $7.99/mo · Cancel anytime
+                  Then $7.99 CAD/month · Cancel anytime
                 </p>
               </div>
             </div>

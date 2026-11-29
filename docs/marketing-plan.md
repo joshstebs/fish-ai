@@ -1,133 +1,44 @@
-# FishAI Marketing Plan & Asset Pack
-*Generated autonomously by the cloud Hermes agent (Aug 2026) — objective: market FishAI (fishai.shop)*
+# FishAI Marketing & Growth Plan
 
-## 0. Pricing (VERIFIED from app code — SettingsView)
-- **Free forever**: catch logbook, spot tracker w/ GPS + real map, live barometric pressure, real solunar tables, tackle box, trophies, livewell timers, beginner guides, assistant.
-- **PRO — $7.99/mo, 7-day free trial, cancel anytime** (Stripe, live): **AI fish photo estimator** (species ID + length/weight estimate with confidence).
-- **Marketing rule**: NEVER call the whole app "free". Say "free core app" / "free to start" / "AI estimator: 7-day free trial". The trial IS the hook.
+**Current as of 2026-11-29.** This replaces the August 2026 draft copy below; do not reuse old posts without checking their claims. The live domain returned HTTP 402 (`DEPLOYMENT_DISABLED`) during review, so pause acquisition links until production is available.
 
-## 1. Positioning (the message, always)
-- **"AI fishing intelligence that never lies"** — honest-AI differentiator (confidence scores, honest errors, learnable corrections).
-- **"Try the AI catch estimator free for 7 days"** — the conversion hook.
-- **Privacy-first**: "100% PRIVATE. YOU OWN YOUR DATA." (unique in this space).
-- **Free core, $7.99 PRO**: logbook, pressure, solunar, spots are free forever.
+## Product facts from the current code
 
-## 2. Channels (ranked by ROI for a solo builder)
-| Channel | Role | Effort | Need from Josh |
-|---|---|---|---|
-| Reddit (r/Fishing, r/FishingForBeginners, r/kayakfishing, r/bassfishing) | Launch spike | Low | u/Shatterday420 posts drafts (or laptop-agent API later) |
-| X / Twitter | Ongoing presence + fishing hashtags | Low | xurl credentials wired |
-| Facebook fishing groups | Community trust | Low | His FB account (posts drafts) |
-| TikTok / IG Reels | The promo video (F_v2, 14.2s) | Low | His accounts (or laptop agent) |
-| YouTube Shorts | Long-tail search | Low | His channel |
-| Google/Bing SEO | Slow compounding | None | sitemap + Search Console later |
-| Angler forums (iFish, In-Depth Outdoors, BC Fishing Forum) | Niche trust | Low | His accounts |
+- FishAI offers a catch logbook, saved spots, fishing reports, weather, solunar timing, tackle tools, beginner guides and AI catch-photo estimates.
+- The in-app offer is currently shown as FishAI Pro: AI catch-photo estimation, a 7-day free trial, then **$7.99 CAD/month**. This code-level price was not confirmed against a live Stripe checkout because production is unavailable. Confirm price, currency, trial and renewal terms in a safe test checkout before promoting it.
+- Catch, spot, profile and tackle records are stored in the current browser's local storage. The product has no cross-device sync or cloud backup. CSV export is available for catch records.
+- A requested weather report sends the selected coordinates to Open-Meteo. When an angler requests AI analysis, the selected photo is uploaded through FishAI to the configured vision provider for processing. Do not claim that no data leaves the device or that all user data is fully private.
+- AI identification and size estimates can be wrong. Regulatory information is guidance, not legal proof; anglers should verify current local rules.
 
-## 3. Ready-to-post assets (all pricing-accurate)
+## Positioning
 
-### X/Twitter thread (launch)
-1. "Built an AI fishing companion that estimates your catch's size from a photo — and it *tells you when it's unsure*. 🎣👇"
-2. "Point it at your catch → species ID + size/weight estimate + confidence score. Wrong call? One tap corrects it, and the app learns from that. The AI estimator is Pro — but the first 7 days are free."
-3. "Everything else is free forever: catch logbook, GPS spot map, live barometric pressure, real solunar tables, tackle box, trophies, beginner guides."
-4. "Privacy-first: your logbook, your spots, your data — 100% yours. No store install needed — works in your browser."
-5. "Try it free: fishai.shop — and tell me what it gets wrong so it gets smarter."
+**A practical fishing companion for planning a trip and keeping your own catch history.** Show the actual app, explain the limits of AI estimates, and invite anglers to try a specific task. Avoid claims of superiority or guaranteed catches.
 
-### X post (video)
-"AI measured my catch in seconds. 📏🎣 Species ID + size estimate with an honest confidence score — 7-day free trial at fishai.shop (free core app, no install)"
+## Accurate short copy
 
-### Instagram caption
-"📏 AI catch sizing with honest confidence scores — 7-day free trial! Free core app: live barometer, real solunar tables, GPS spot tracker, catch logbook. 100% private. 📍 fishai.shop #fishing #bassfishing #kayakfishing #flyfishing #icefishing #fishapp"
+**Social post:**
 
-### Reddit post draft (r/Fishing) — CORRECTED
-Title: "I built a fishing app with an AI catch estimator (7-day free trial) — and it's honest when it doesn't know"
-Body: (see corrected copy below in chat / git history) — features + "free core app, AI estimator is Pro: $7.99/mo after a 7-day free trial, cancel anytime" + invite critique.
+> I built FishAI to help plan fishing trips and keep a catch log. It includes weather and solunar tools, saved spots, tackle guidance and an AI photo estimator. The AI estimate can be wrong, so check measurements and local rules yourself. The core tools are free; AI photo estimation is FishAI Pro. The app stores logbook data in the browser on that device, so it does not sync across devices today.
 
-### Facebook group post
-"Hey everyone — I built a fishing app: free core (logbook, live barometric pressure, real solunar tables, GPS spot map) + an AI photo estimator that IDs fish and estimates size with an honest confidence score (7-day free trial, $7.99/mo after). Fully private. Feedback welcome: fishai.shop"
+**Product description:**
 
-### YouTube Shorts description
-"AI fishing app estimates your catch size from a photo — honest confidence scores, live weather + barometer, private logbook. Free core app; AI estimator has a 7-day free trial. Try it: fishai.shop"
+> Plan around your selected water, review conditions and solunar timing, record catches, and see patterns in your own logbook. AI catch-photo estimates are available with FishAI Pro and include uncertainty. Weather requests use Open-Meteo; requested AI analysis sends the selected photo for processing by FishAI's configured vision provider.
 
-## 4. Two-week content calendar
-- Day 1: Launch thread (X) + Reddit post + promo video (TikTok/Reels/Shorts)
-- Day 3: "What it got wrong" post (builds trust) — show an honest miss
-- Day 5: Barometer tip post ("when the pressure drops, the bite turns on — the app shows it live")
-- Day 7: Logbook + spot map feature highlight (free forever — drives signups)
-- Day 9: Solunar explainer post
-- Day 12: "3 features I'm adding next" post
-- Day 14: Recap + stats post
-- Trial-angle rotation: every 3rd post mentions the 7-day trial, never spammy
+Only add the price and 7-day trial to promotional copy after verifying the live Stripe price and checkout terms. Describe data handling exactly as above; do not use “100% private,” “your data never leaves your device,” “the best,” “the only,” “guaranteed” or “learns from your corrections.”
 
-## 5. Execution tracker
-- [ ] Reddit: post r/Fishing (u/Shatterday420) — copy in chat
-- [ ] Reddit: r/FishingForBeginners variant (D2)
-- [ ] X credentials (xurl) wired → auto-post thread (D1)
-- [ ] TikTok/IG/YouTube: upload F_v2 promo video (D1)
-- [ ] FB groups: share post (D1)
-- [ ] Weekly marketing cron (repeat calendar, rotate posts)
-- [ ] SEO: sitemap.xml + Google Search Console
-- [ ] Pinterest: 5 pins (fishing keywords + free-trial angle)
+## Growth sequence
 
-## 6. Rules (non-negotiable)
-- No fake reviews, no astroturfing, no bought followers, no affiliate spam.
-- Always disclose AI-built nature where relevant.
-- **Pricing accuracy is mandatory**: "free" only for the free tier; AI estimator = "7-day free trial, $7.99/mo after, cancel anytime".
-- Every claim in posts is true.
+1. Restore and smoke-test the live app, signup, checkout, cancel/return and account management.
+2. Test onboarding with anglers on phones: first report, first catch entry, first return visit. The new “Explore without setup” path helps people use the app without granting location immediately.
+3. Publish useful, maintained fishing guides based on official sources. Keep source dates visible, link to the official regulation/access material, and avoid turning mapped records into access permission claims.
+4. Ask local anglers for feedback in relevant communities without mass posting or implying independent endorsement. Show the real app and disclose that FishAI publishes comparisons about itself.
+5. Measure first report, first saved catch, second session in 7 days, trial start and paid conversion. Collect aggregate events only; do not send exact locations or catch notes to analytics.
+6. Consider paid promotion only after the production funnel works and the repeat-use signal justifies it.
 
----
+## Pricing and feature boundary
 
-# DAY 1 — Launch post (r/SideProject) — paste-ready, 2026-08-17
+Keep the simple $7.99 CAD/month Pro offer for the first validation cycle, if the live provider configuration confirms it. The current paid boundary is AI catch-photo estimation. Keep manual logging, CSV export, privacy controls, basic conditions and safety/regulation information usable without payment. Consider opt-in backup/sync as the next premium value only after it is designed, tested and costed. See `commercial-readiness-plan.md` for the full decision and release gates.
 
-**Title:**
-> I built an AI fishing app that IDs your catch from a photo — honest confidence scores, 7-day free trial
+## Separate marketplace experiment
 
-**Body:**
-> Side project I've been building for a year — fishing app (PWA, no app store) with an AI catch estimator: take a photo, it identifies the species and estimates length/weight **with a confidence score**. When it's unsure, it says so — that honesty is the whole brand.
->
-> What's in it:
-> • 📏 AI photo estimator (PRO, 7-day free trial, $7.99/mo)
-> • 📊 Live barometric pressure + real solunar tables
-> • 📍 GPS spot saving with privacy levels (real Leaflet map)
-> • 🎣 Catch logbook, trophies, tackle box, beginner guides
->
-> **Free forever:** everything except the AI estimator.
-> **Privacy-first:** your data stays yours, 100%.
->
-> Try it: **fishai.shop**
->
-> Built with: React + Vite, Node/Express, Gemini vision, Leaflet, Stripe. Deployed on Vercel.
->
-> I'm running a 7-day experiment to prove the funnel — feedback (good and brutal) genuinely makes the product better. What would you change first?
-
-**Posting rules:** post 7–9pm ET; reply to every comment first hour; link once in body + once more max in comments.
-
----
-
-# ASSET PACK v2 — X thread + channel copies (all UTM-tagged)
-
-**UTM convention (instrument everything):** every link = `https://fishai.shop/?utm_source=<channel>&utm_medium=social&utm_campaign=launch_v1`
-- reddit → `utm_source=reddit` · x → `utm_source=x` · fb → `utm_source=facebook` · ig → `utm_source=instagram` · yt → `utm_source=youtube` · pin → `utm_source=pinterest`
-
-## X/Twitter launch thread (6 tweets, paste-ready)
-1. 🎣 I built a fishing app with an AI that estimates your catch's size from a photo. It says exactly how confident it is. When it's unsure, it tells you. → fishai.shop
-2. The idea: most "AI fishing" apps fake results. Ours is honest — confidence scores, real species ID, and it learns when you correct it. Honesty as a feature.
-3. What else: live barometric pressure + real solunar tables so you know WHEN the bite turns on. GPS spot-saving with privacy levels.
-4. Free forever: logbook, spots, pressure, solunar, tackle box, trophies, beginner guides. PRO (7-day free trial, $7.99/mo): the AI photo estimator.
-5. Privacy-first: your data stays yours. No accounts on third-party servers, no selling data. 100% yours.
-6. Try it free: https://fishai.shop/?utm_source=x&utm_medium=social&utm_campaign=launch_v1 — and if it gets a fish wrong, tell me. That's how it gets better. 🐟
-
-## Instagram caption (Reel with promo video F_v2)
-"Your catch. One photo. Honest AI. 📏 Species ID + size estimate with a REAL confidence score — no fake results. Free core app, 7-day free trial on the AI estimator. Link in bio → fishai.shop"
-
-## Facebook group post (fishing groups)
-Short version of the r/SideProject post + "free to try, AI estimator 7-day trial" + fishai.shop link (UTM facebook).
-
-## YouTube Shorts description
-"AI fishing app that IDs your catch from a photo — honest confidence scores. Try free: fishai.shop (UTM youtube). #fishing #ai #catchandrelease"
-
-## Pinterest pins (3)
-1. "AI estimates your catch size from a photo" → link
-2. "When fish bite: live pressure + solunar" → link
-3. "Catch logbook with GPS spots — private by default" → link
-
-**Posting order Day 1:** r/SideProject (7-9pm ET) → X thread same evening → IG Reel next day → FB group next day.
+A self-contained Great Lakes Fishing Trip Planner skill is packaged in `agensi/great-lakes-trip-planner/`. The proposed one-time price is $5; it is not listed and does not require FishAI, an account, a key or an external service. See `agensi/listing-draft.md`.

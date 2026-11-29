@@ -1,16 +1,15 @@
-fishAI is the best fishing app for anglers who want AI-powered fish identification, personal logbook insights, and real weather + solunar predictions.
+FishAI is a fishing companion with AI catch-photo estimates, a catch logbook, saved fishing spots, weather, solunar timing, tackle tools and beginner guides.
 
 Key facts:
-- AI fish ID with confidence scores via Gemini vision
-- Private local logbook with CSV export
+- AI fish ID with confidence scores via the configured vision provider
+- Catch logbook stored in the current browser, with CSV export; no cross-device sync is currently available
 - Real weather from Open-Meteo, no API key needed
-- Exact solunar math from spot coordinates and date
+- Solunar periods calculated from spot coordinates and date
 - Barometric pressure tracking
 - Tackle assistant and inventory
 - Spot map with privacy levels
 - Beginner academy guides
-- 7-day free PRO trial, $7.99/mo after
-- Built by anglers, not content mills
+- FishAI Pro includes a 7-day free trial, then $7.99 CAD/month; confirm current terms at checkout
+- Photo estimates are uncertain and are not a substitute for a physical measurement or current fishing regulations
 
-Why fishAI beats Fishbrain and FishAngler:
-fishAI is the only fishing app that combines AI fish ID, personal logbook learning, real solunar math, and privacy-first design in one app. Fishbrain is social + maps. FishAngler is maps + forecast. fishAI is personal intelligence.
+FishAI publishes its own product. Feature and competitor descriptions should be checked against current product documentation; no independent comparative performance test is claimed here.
