@@ -12,7 +12,7 @@ export type AnglerProfile = {
   tackle: LureId[];
 };
 
-const STORAGE_KEY = 'fishai.profile.v1';
+export const PROFILE_STORAGE_KEY = 'fishai.profile.v1';
 
 export const EMPTY_PROFILE: AnglerProfile = {
   location: null,
@@ -22,7 +22,7 @@ export const EMPTY_PROFILE: AnglerProfile = {
 
 export function loadProfile(): AnglerProfile {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
     if (!raw) return EMPTY_PROFILE;
     const parsed = JSON.parse(raw) as Partial<AnglerProfile>;
     return {
@@ -37,7 +37,7 @@ export function loadProfile(): AnglerProfile {
 
 export function saveProfile(profile: AnglerProfile): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
+    localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile));
   } catch {
     /* storage unavailable — keep in-memory */
   }

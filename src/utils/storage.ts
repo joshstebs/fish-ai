@@ -1,8 +1,10 @@
 import { CatchLogItem, FishingSpot, TackleItem } from '../types/catchLogTypes';
 
-const CATCHES_STORAGE_KEY = 'fish_ai_catch_logbook';
-const SPOTS_STORAGE_KEY = 'fish_ai_fishing_spots';
-const TACKLE_STORAGE_KEY = 'fish_ai_tackle_box';
+export const FISHING_DATA_STORAGE_KEYS = {
+  catches: 'fish_ai_catch_logbook',
+  spots: 'fish_ai_fishing_spots',
+  tackle: 'fish_ai_tackle_box',
+} as const;
 
 /** Neutralize spreadsheet formula injection in exported CSV cells. */
 export function csvCell(value: unknown): string {
@@ -61,27 +63,27 @@ function safeSave(key: string, value: unknown): void {
 
 // --- Catches: a brand-new user starts EMPTY. No fabricated seed data. ---
 export function loadStoredCatches(): CatchLogItem[] {
-  return loadStoredArray<CatchLogItem>(CATCHES_STORAGE_KEY);
+  return loadStoredArray<CatchLogItem>(FISHING_DATA_STORAGE_KEYS.catches);
 }
 
 export function saveStoredCatches(catches: CatchLogItem[]): void {
-  safeSave(CATCHES_STORAGE_KEY, catches);
+  safeSave(FISHING_DATA_STORAGE_KEYS.catches, catches);
 }
 
 // --- Spots: a brand-new user starts EMPTY. ---
 export function loadStoredSpots(): FishingSpot[] {
-  return loadStoredArray<FishingSpot>(SPOTS_STORAGE_KEY);
+  return loadStoredArray<FishingSpot>(FISHING_DATA_STORAGE_KEYS.spots);
 }
 
 export function saveStoredSpots(spots: FishingSpot[]): void {
-  safeSave(SPOTS_STORAGE_KEY, spots);
+  safeSave(FISHING_DATA_STORAGE_KEYS.spots, spots);
 }
 
 // --- Tackle box: persisted, starts EMPTY. ---
 export function loadStoredTackle(): TackleItem[] {
-  return loadStoredArray<TackleItem>(TACKLE_STORAGE_KEY);
+  return loadStoredArray<TackleItem>(FISHING_DATA_STORAGE_KEYS.tackle);
 }
 
 export function saveStoredTackle(items: TackleItem[]): void {
-  safeSave(TACKLE_STORAGE_KEY, items);
+  safeSave(FISHING_DATA_STORAGE_KEYS.tackle, items);
 }
