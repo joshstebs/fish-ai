@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { CreditCard, Mail, RefreshCw, Settings, ShieldCheck } from 'lucide-react';
+import { DataPortabilityPanel } from './DataPortabilityPanel';
 import {
   fetchBillingStatus,
   getStoredEmail,
@@ -200,6 +201,8 @@ export function SettingsView() {
           Subscriptions use a secure browser session. You can sign in on another device with a verified email link.
         </p>
       </div>
+
+      <DataPortabilityPanel />
     </div>
   );
 }
