@@ -94,7 +94,7 @@ export const ProCtaModal: React.FC<ProCtaModalProps> = ({ onClose, onEntitled })
     >
       <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-sm" onClick={onClose} />
 
-      <div className="relative w-full sm:max-w-sm bg-slate-900 border border-white/10 rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden">
+      <div className="relative w-full max-h-[92dvh] overflow-y-auto sm:max-w-sm bg-slate-900 border border-white/10 rounded-t-2xl sm:rounded-2xl shadow-2xl">
         <div className="h-1.5 bg-gradient-to-r from-emerald-400 to-teal-500" />
 
         <button

@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { Modal } from './Modal';
 import {
   Camera,
   Upload,
@@ -1076,132 +1077,135 @@ export const FishDimensionEstimator: React.FC<FishDimensionEstimatorProps> = ({
 
       {/* Save to Logbook Modal Dialog */}
       {isLogModalOpen && result && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-white/10 w-full max-w-lg rounded-2xl p-6 shadow-2xl space-y-5">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h3 className="text-lg font-black text-white uppercase tracking-tight flex items-center gap-2">
-                <Bookmark className="w-5 h-5 text-emerald-400" /> Save to Logbook
-              </h3>
-              <button
-                onClick={() => setIsLogModalOpen(false)}
-                className="text-slate-400 hover:text-white text-sm font-mono font-bold"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="bg-slate-950 p-3.5 rounded-lg border border-slate-800 flex items-center gap-3">
-              <img
-                src={selectedImage}
-                alt={result.species}
-                className="w-14 h-14 object-cover rounded border border-slate-700"
-              />
-              <div className="text-xs font-mono space-y-0.5">
-                <div className="font-bold text-white uppercase">{result.species}</div>
-                <div className="text-emerald-400 font-bold">{result.estimatedLength.formatted} • ~{result.estimatedWeight.averageLbs} lbs</div>
-                <div className="text-slate-500 text-[10px]">Add conditions from the Logbook after saving.</div>
-              </div>
-            </div>
-
-            <div className="space-y-3 font-sans text-xs">
-              <div className="space-y-1">
-                <label className="font-bold uppercase text-slate-400">Spot</label>
-                <input
-                  type="text"
-                  value={locationName}
-                  onChange={(e) => setLocationName(e.target.value)}
-                  placeholder="e.g. North Lake Point"
-                  className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-blue-500"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="font-bold uppercase text-slate-400">Bait / Lure</label>
-                <input
-                  type="text"
-                  value={baitUsed}
-                  onChange={(e) => setBaitUsed(e.target.value)}
-                  placeholder="e.g. Green Pumpkin Senko"
-                  className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-blue-500"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="font-bold uppercase text-slate-400">Clarity</label>
-                <select
-                  value={waterClarity}
-                  onChange={(e) => setWaterClarity(e.target.value as any)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none"
-                >
-                  <option value="CLEAR">Clear</option>
-                  <option value="STAINED">Stained</option>
-                  <option value="MUDDY">Muddy</option>
-                </select>
-              </div>
-
-              <div className="space-y-1">
-                <label className="font-bold uppercase text-slate-400">Notes</label>
-                <textarea
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  rows={3}
-                  placeholder="e.g. Water clarity clear, caught near weed line on 12lb line."
-                  className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-blue-500"
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-800">
-              <button
-                onClick={() => setIsLogModalOpen(false)}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs uppercase rounded-lg"
-              >
-                Cancel
-              </button>
-
-              <button
-                onClick={() => {
-                  if (onSaveCatchToLog && result) {
-                    onSaveCatchToLog({
-                      species: result.species,
-                      commonName: result.commonName,
-                      scientificName: result.scientificName,
-                      photoUrl: selectedImage,
-                      estimatedLength: result.estimatedLength.formatted,
-                      estimatedWeight: `${result.estimatedWeight.averageLbs} lbs avg`,
-                      // Weather intentionally omitted — no fabricated conditions.
-                      // Use the Logbook quick entry to attach real conditions.
-                      baitUsed: baitUsed || 'Unspecified Bait',
-                      locationName: locationName || 'Unspecified Location',
-                      waterClarity,
-                      notes,
-                      legalStatus: result.regulatoryInfo?.legalStatus,
-                    });
-                  }
-                  setIsSavedSuccess(true);
-                  setTimeout(() => {
-                    setIsSavedSuccess(false);
-                    setIsLogModalOpen(false);
-                    if (onNavigateToLogbook) onNavigateToLogbook();
-                  }, 800);
-                }}
-                className="px-5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs uppercase tracking-wider rounded-lg shadow-lg flex items-center gap-1.5"
-              >
-                {isSavedSuccess ? (
-                  <>
-                    <Check className="w-4 h-4" />
-                    <span>Saved to Logbook!</span>
-                  </>
-                ) : (
-                  <>
-                    <Bookmark className="w-4 h-4" />
-                    <span>Confirm & Save</span>
-                  </>
-                )}
-              </button>
-            </div>
+        <Modal open onClose={() => setIsLogModalOpen(false)} label="Save catch to logbook" panelClassName="max-w-lg p-6 space-y-5">
+          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <h3 className="text-lg font-black text-white uppercase tracking-tight flex items-center gap-2">
+            <Bookmark className="w-5 h-5 text-emerald-400" /> Save to Logbook
+          </h3>
+          <button
+            onClick={() => setIsLogModalOpen(false)}
+            aria-label="Close save to logbook"
+            className="-mr-2 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-base font-mono font-bold text-slate-400 hover:text-white"
+          >
+            ✕
+          </button>
           </div>
-        </div>
+
+          <div className="bg-slate-950 p-3.5 rounded-lg border border-slate-800 flex items-center gap-3">
+          <img
+            src={selectedImage}
+            alt={result.species}
+            className="w-14 h-14 object-cover rounded border border-slate-700"
+          />
+          <div className="text-xs font-mono space-y-0.5">
+            <div className="font-bold text-white uppercase">{result.species}</div>
+            <div className="text-emerald-400 font-bold">{result.estimatedLength.formatted} • ~{result.estimatedWeight.averageLbs} lbs</div>
+            <div className="text-slate-500 text-[10px]">Add conditions from the Logbook after saving.</div>
+          </div>
+          </div>
+
+          <div className="space-y-3 font-sans text-xs">
+          <div className="space-y-1">
+            <label htmlFor="catch-spot" className="font-bold uppercase text-slate-400">Spot</label>
+            <input
+              id="catch-spot"
+              type="text"
+              value={locationName}
+              onChange={(e) => setLocationName(e.target.value)}
+              placeholder="e.g. North Lake Point"
+              className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-blue-500"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label htmlFor="catch-bait" className="font-bold uppercase text-slate-400">Bait / Lure</label>
+            <input
+              id="catch-bait"
+              type="text"
+              value={baitUsed}
+              onChange={(e) => setBaitUsed(e.target.value)}
+              placeholder="e.g. Green Pumpkin Senko"
+              className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-blue-500"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label htmlFor="catch-clarity" className="font-bold uppercase text-slate-400">Clarity</label>
+            <select
+              id="catch-clarity"
+              value={waterClarity}
+              onChange={(e) => setWaterClarity(e.target.value as any)}
+              className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none"
+            >
+              <option value="CLEAR">Clear</option>
+              <option value="STAINED">Stained</option>
+              <option value="MUDDY">Muddy</option>
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label htmlFor="catch-notes" className="font-bold uppercase text-slate-400">Notes</label>
+            <textarea
+              id="catch-notes"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              rows={3}
+              placeholder="e.g. Water clarity clear, caught near weed line on 12lb line."
+              className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-blue-500"
+            />
+          </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-800">
+          <button
+            onClick={() => setIsLogModalOpen(false)}
+            className="min-h-11 px-4 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs uppercase rounded-lg"
+          >
+            Cancel
+          </button>
+
+          <button
+            onClick={() => {
+              if (onSaveCatchToLog && result) {
+                onSaveCatchToLog({
+                  species: result.species,
+                  commonName: result.commonName,
+                  scientificName: result.scientificName,
+                  photoUrl: selectedImage,
+                  estimatedLength: result.estimatedLength.formatted,
+                  estimatedWeight: `${result.estimatedWeight.averageLbs} lbs avg`,
+                  // Weather intentionally omitted — no fabricated conditions.
+                  // Use the Logbook quick entry to attach real conditions.
+                  baitUsed: baitUsed || 'Unspecified Bait',
+                  locationName: locationName || 'Unspecified Location',
+                  waterClarity,
+                  notes,
+                  legalStatus: result.regulatoryInfo?.legalStatus,
+                });
+              }
+              setIsSavedSuccess(true);
+              setTimeout(() => {
+                setIsSavedSuccess(false);
+                setIsLogModalOpen(false);
+                if (onNavigateToLogbook) onNavigateToLogbook();
+              }, 800);
+            }}
+            className="min-h-11 px-5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs uppercase tracking-wider rounded-lg shadow-lg flex items-center gap-1.5"
+          >
+            {isSavedSuccess ? (
+              <>
+                <Check className="w-4 h-4" />
+                <span>Saved to Logbook!</span>
+              </>
+            ) : (
+              <>
+                <Bookmark className="w-4 h-4" />
+                <span>Confirm & Save</span>
+              </>
+            )}
+          </button>
+          </div>
+        </Modal>
       )}
     </div>
   );
