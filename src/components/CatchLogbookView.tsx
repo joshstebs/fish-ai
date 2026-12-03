@@ -3,6 +3,7 @@ import { CatchLogItem, FishingSpot, WeatherSnapshot } from '../types/catchLogTyp
 import { exportCatchesToCSV } from '../utils/storage';
 import { catchMatchesFilters, parsePositiveMeasurement } from '../utils/catchLogHelpers';
 import { fetchLiveWeather, resolveWeatherCoords } from '../utils/weather';
+import { Modal } from './Modal';
 import {
   BookOpen,
   Search,
@@ -81,6 +82,12 @@ export const CatchLogbookView: React.FC<CatchLogbookViewProps> = ({
   const [qTemp, setQTemp] = useState('');
   const [qCondition, setQCondition] = useState('');
   const [qSaveMsg, setQSaveMsg] = useState<string | null>(null);
+  const qSaveMsgRef = React.useRef<HTMLDivElement>(null);
+  // Validation and save feedback renders at the top of the panel; on a phone the
+  // action row is what the user is looking at, so bring the message into view.
+  React.useEffect(() => {
+    if (qSaveMsg) qSaveMsgRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [qSaveMsg]);
 
   /** Share a catch: native share sheet where available, clipboard fallback. */
   const handleShareCatch = async (item: CatchLogItem) => {
@@ -342,6 +349,7 @@ export const CatchLogbookView: React.FC<CatchLogbookViewProps> = ({
           <select
             value={selectedSpeciesFilter}
             onChange={(e) => setSelectedSpeciesFilter(e.target.value)}
+            aria-label="Filter catches by species"
             className="bg-slate-950 text-white text-xs font-bold uppercase tracking-wider px-3 py-2 rounded-lg border border-slate-800 focus:outline-none cursor-pointer w-full sm:w-auto font-mono"
           >
             <option value="ALL">All Species ({catches.length})</option>
@@ -533,214 +541,227 @@ export const CatchLogbookView: React.FC<CatchLogbookViewProps> = ({
       )}
 
       {/* Quick Log Modal */}
-      {isQuickLogOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-slate-900 border border-white/10 w-full max-w-lg rounded-2xl p-6 shadow-2xl space-y-4 my-8">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h3 className="text-lg font-black text-white uppercase tracking-tight flex items-center gap-2">
-                <PlusCircle className="w-5 h-5 text-cyan-400" /> Quick Log
-              </h3>
-              <button
-                onClick={() => setIsQuickLogOpen(false)}
-                className="text-slate-400 hover:text-white text-sm font-mono font-bold"
-              >
-                ✕
-              </button>
+      <Modal open={isQuickLogOpen} onClose={() => setIsQuickLogOpen(false)} label="Quick Log" panelClassName="max-w-lg p-6 space-y-4">
+        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <h3 className="text-lg font-black text-white uppercase tracking-tight flex items-center gap-2">
+            <PlusCircle className="w-5 h-5 text-cyan-400" /> Quick Log
+          </h3>
+          <button
+            onClick={() => setIsQuickLogOpen(false)}
+            aria-label="Close quick log"
+            className="-mr-2 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-base font-mono font-bold text-slate-400 hover:text-white"
+          >
+            ✕
+          </button>
+        </div>
+
+        {qSaveMsg && (
+          <div
+            ref={qSaveMsgRef}
+            role="alert"
+            aria-live="assertive"
+            className="bg-emerald-500/10 border border-emerald-500/40 p-3 rounded-xl text-emerald-300 text-xs font-mono text-center"
+          >
+            {qSaveMsg}
+          </div>
+        )}
+
+        <div className="space-y-3 font-sans text-xs">
+          <div className="space-y-1">
+            <label htmlFor="quick-log-species" className="font-bold uppercase text-slate-400">Species *</label>
+            <select
+              id="quick-log-species"
+              value={qSpecies}
+              onChange={(e) => setQSpecies(e.target.value)}
+              className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none"
+            >
+              <option value="">Select species...</option>
+              {MANUAL_SPECIES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {qSpecies === 'Other / Custom' && (
+            <div className="space-y-1">
+              <label htmlFor="quick-log-custom-species" className="font-bold uppercase text-slate-400">Custom Species Name *</label>
+              <input
+                id="quick-log-custom-species"
+                type="text"
+                value={qCustomSpecies}
+                onChange={(e) => setQCustomSpecies(e.target.value)}
+                placeholder="e.g. Chain Pickerel"
+                className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-cyan-500"
+              />
             </div>
+          )}
 
-            {qSaveMsg && (
-              <div className="bg-emerald-500/10 border border-emerald-500/40 p-3 rounded-xl text-emerald-300 text-xs font-mono text-center">
-                {qSaveMsg}
-              </div>
-            )}
-
-            <div className="space-y-3 font-sans text-xs">
-              <div className="space-y-1">
-                <label className="font-bold uppercase text-slate-400">Species *</label>
-                <select
-                  value={qSpecies}
-                  onChange={(e) => setQSpecies(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none"
-                >
-                  <option value="">Select species...</option>
-                  {MANUAL_SPECIES.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {qSpecies === 'Other / Custom' && (
-                <div className="space-y-1">
-                  <label className="font-bold uppercase text-slate-400">Custom Species Name *</label>
-                  <input
-                    type="text"
-                    value={qCustomSpecies}
-                    onChange={(e) => setQCustomSpecies(e.target.value)}
-                    placeholder="e.g. Chain Pickerel"
-                    className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-cyan-500"
-                  />
-                </div>
-              )}
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="font-bold uppercase text-slate-400">Length (in, optional)</label>
-                  <input
-                    type="number"
-                    value={qLength}
-                    onChange={(e) => setQLength(e.target.value)}
-                    placeholder="e.g. 18.5"
-                    className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-cyan-500"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="font-bold uppercase text-slate-400">Weight (lbs, optional)</label>
-                  <input
-                    type="number"
-                    value={qWeight}
-                    onChange={(e) => setQWeight(e.target.value)}
-                    placeholder="e.g. 3.2"
-                    className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-cyan-500"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="font-bold uppercase text-slate-400">Bait / Lure</label>
-                  <input
-                    type="text"
-                    value={qBait}
-                    onChange={(e) => setQBait(e.target.value)}
-                    placeholder="e.g. Green Pumpkin Senko"
-                    className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-cyan-500"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="font-bold uppercase text-slate-400">Lure Color</label>
-                  <input
-                    type="text"
-                    value={qLureColor}
-                    onChange={(e) => setQLureColor(e.target.value)}
-                    placeholder="e.g. Green Pumpkin"
-                    className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-cyan-500"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="font-bold uppercase text-slate-400">Technique</label>
-                  <input
-                    type="text"
-                    value={qTechnique}
-                    onChange={(e) => setQTechnique(e.target.value)}
-                    placeholder="e.g. Wacky rig, slow drag"
-                    className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-cyan-500"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="font-bold uppercase text-slate-400">Water Clarity</label>
-                  <select
-                    value={qClarity}
-                    onChange={(e) => setQClarity(e.target.value as any)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none"
-                  >
-                    <option value="CLEAR">Clear</option>
-                    <option value="STAINED">Stained</option>
-                    <option value="MUDDY">Muddy</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label className="font-bold uppercase text-slate-400">Location / Spot</label>
-                <input
-                  type="text"
-                  value={qLocation}
-                  onChange={(e) => setQLocation(e.target.value)}
-                  placeholder="e.g. North Lake Point"
-                  className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-cyan-500"
-                />
-              </div>
-
-              {/* Weather attach */}
-              <div className="bg-slate-950 border border-slate-800 rounded-lg p-3 space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="font-bold uppercase text-slate-300 text-[11px] flex items-center gap-1.5">
-                    <CloudSun className="w-3.5 h-3.5 text-cyan-400" /> Conditions
-                  </label>
-                  <button
-                    type="button"
-                    onClick={attachLiveWeather}
-                    disabled={qWeatherLoading}
-                    className="px-3 py-1.5 bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-slate-950 font-black text-[10px] uppercase rounded-lg flex items-center gap-1.5"
-                  >
-                    {qWeatherLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <CloudSun className="w-3 h-3" />}
-                    {qWeather ? 'Live Weather Attached' : 'Attach Live Weather'}
-                  </button>
-                </div>
-
-                {qWeatherError && (
-                  <p className="text-[10px] text-amber-300 font-mono">{qWeatherError}</p>
-                )}
-
-                {qWeather ? (
-                  <p className="text-[11px] font-mono text-emerald-300">
-                    {qWeather.temperatureF}°F • {qWeather.condition} • wind {qWeather.windSpeedMph} mph {qWeather.windDirection} • {qWeather.barometricPressureInHg} inHg
-                  </p>
-                ) : (
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="number"
-                      value={qTemp}
-                      onChange={(e) => setQTemp(e.target.value)}
-                      placeholder="Temp °F (optional)"
-                      className="w-full bg-slate-900 border border-slate-800 rounded p-2 text-white font-mono text-[11px] focus:outline-none"
-                    />
-                    <input
-                      type="text"
-                      value={qCondition}
-                      onChange={(e) => setQCondition(e.target.value)}
-                      placeholder="Condition (e.g. Overcast)"
-                      className="w-full bg-slate-900 border border-slate-800 rounded p-2 text-white font-mono text-[11px] focus:outline-none"
-                    />
-                  </div>
-                )}
-              </div>
-
-              <div className="space-y-1">
-                <label className="font-bold uppercase text-slate-400">Notes</label>
-                <textarea
-                  value={qNotes}
-                  onChange={(e) => setQNotes(e.target.value)}
-                  rows={2}
-                  placeholder="Optional — technique details, fight notes..."
-                  className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-cyan-500"
-                />
-              </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label htmlFor="quick-log-length" className="font-bold uppercase text-slate-400">Length (in, optional)</label>
+              <input
+                id="quick-log-length"
+                type="number"
+                value={qLength}
+                onChange={(e) => setQLength(e.target.value)}
+                placeholder="e.g. 18.5"
+                className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-cyan-500"
+              />
             </div>
-
-            <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-800">
-              <button
-                onClick={() => setIsQuickLogOpen(false)}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs uppercase rounded-lg"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleQuickLogSave}
-                className="px-5 py-2 bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs uppercase tracking-wider rounded-lg shadow-lg flex items-center gap-1.5"
-              >
-                <PlusCircle className="w-4 h-4" />
-                <span>Log Catch</span>
-              </button>
+            <div className="space-y-1">
+              <label htmlFor="quick-log-weight" className="font-bold uppercase text-slate-400">Weight (lbs, optional)</label>
+              <input
+                id="quick-log-weight"
+                type="number"
+                value={qWeight}
+                onChange={(e) => setQWeight(e.target.value)}
+                placeholder="e.g. 3.2"
+                className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-cyan-500"
+              />
             </div>
           </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label htmlFor="quick-log-bait" className="font-bold uppercase text-slate-400">Bait / Lure</label>
+              <input
+                id="quick-log-bait"
+                type="text"
+                value={qBait}
+                onChange={(e) => setQBait(e.target.value)}
+                placeholder="e.g. Green Pumpkin Senko"
+                className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-cyan-500"
+              />
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="quick-log-lure-color" className="font-bold uppercase text-slate-400">Lure Color</label>
+              <input
+                id="quick-log-lure-color"
+                type="text"
+                value={qLureColor}
+                onChange={(e) => setQLureColor(e.target.value)}
+                placeholder="e.g. Green Pumpkin"
+                className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-cyan-500"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label htmlFor="quick-log-technique" className="font-bold uppercase text-slate-400">Technique</label>
+              <input
+                id="quick-log-technique"
+                type="text"
+                value={qTechnique}
+                onChange={(e) => setQTechnique(e.target.value)}
+                placeholder="e.g. Wacky rig, slow drag"
+                className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-cyan-500"
+              />
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="quick-log-clarity" className="font-bold uppercase text-slate-400">Water Clarity</label>
+              <select
+                id="quick-log-clarity"
+                value={qClarity}
+                onChange={(e) => setQClarity(e.target.value as any)}
+                className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none"
+              >
+                <option value="CLEAR">Clear</option>
+                <option value="STAINED">Stained</option>
+                <option value="MUDDY">Muddy</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <label htmlFor="quick-log-location" className="font-bold uppercase text-slate-400">Location / Spot</label>
+            <input
+              id="quick-log-location"
+              type="text"
+              value={qLocation}
+              onChange={(e) => setQLocation(e.target.value)}
+              placeholder="e.g. North Lake Point"
+              className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-cyan-500"
+            />
+          </div>
+
+          {/* Weather attach */}
+          <div className="bg-slate-950 border border-slate-800 rounded-lg p-3 space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="font-bold uppercase text-slate-300 text-[11px] flex items-center gap-1.5">
+                <CloudSun className="w-3.5 h-3.5 text-cyan-400" /> Conditions
+              </label>
+              <button
+                type="button"
+                onClick={attachLiveWeather}
+                disabled={qWeatherLoading}
+                className="min-h-11 px-3 bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-slate-950 font-black text-[10px] uppercase rounded-lg flex items-center gap-1.5"
+              >
+                {qWeatherLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <CloudSun className="w-3 h-3" />}
+                {qWeather ? 'Live Weather Attached' : 'Attach Live Weather'}
+              </button>
+            </div>
+
+            {qWeatherError && (
+              <p className="text-[10px] text-amber-300 font-mono">{qWeatherError}</p>
+            )}
+
+            {qWeather ? (
+              <p className="text-[11px] font-mono text-emerald-300">
+                {qWeather.temperatureF}°F • {qWeather.condition} • wind {qWeather.windSpeedMph} mph {qWeather.windDirection} • {qWeather.barometricPressureInHg} inHg
+              </p>
+            ) : (
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="number"
+                  value={qTemp}
+                  onChange={(e) => setQTemp(e.target.value)}
+                  placeholder="Temp °F (optional)"
+                  className="w-full bg-slate-900 border border-slate-800 rounded p-2 text-white font-mono text-[11px] focus:outline-none"
+                />
+                <input
+                  type="text"
+                  value={qCondition}
+                  onChange={(e) => setQCondition(e.target.value)}
+                  aria-label="Weather condition (optional)"
+                  placeholder="Condition (e.g. Overcast)"
+                  className="w-full bg-slate-900 border border-slate-800 rounded p-2 text-white font-mono text-[11px] focus:outline-none"
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-1">
+            <label htmlFor="quick-log-notes" className="font-bold uppercase text-slate-400">Notes</label>
+            <textarea
+              id="quick-log-notes"
+              value={qNotes}
+              onChange={(e) => setQNotes(e.target.value)}
+              rows={2}
+              placeholder="Optional — technique details, fight notes..."
+              className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-cyan-500"
+            />
+          </div>
         </div>
-      )}
+
+        <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-800">
+          <button
+            onClick={() => setIsQuickLogOpen(false)}
+            className="min-h-11 px-4 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs uppercase rounded-lg"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={handleQuickLogSave}
+            className="min-h-11 px-5 bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs uppercase tracking-wider rounded-lg shadow-lg flex items-center gap-1.5"
+          >
+            <PlusCircle className="w-4 h-4" />
+            <span>Log Catch</span>
+          </button>
+        </div>
+      </Modal>
     </div>
   );
 };

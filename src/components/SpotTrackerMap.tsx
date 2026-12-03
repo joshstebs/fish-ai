@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { FishingSpot, CatchLogItem, SpotPrivacyLevel, SolunarPeriod } from '../types/catchLogTypes';
+import { Modal } from './Modal';
 import {
   MapPin,
   Compass,
@@ -451,153 +452,157 @@ export const SpotTrackerMap: React.FC<SpotTrackerMapProps> = ({
       </div>
 
       {/* Add Spot Modal */}
-      {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-white/10 w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h3 className="text-lg font-black text-white uppercase tracking-tight flex items-center gap-2">
-                <MapPin className="w-5 h-5 text-cyan-400" /> Tag New Fishing Spot
-              </h3>
-              <button onClick={() => setIsAddModalOpen(false)} className="text-slate-400 hover:text-white text-sm font-mono font-bold">
-                ✕
-              </button>
+      <Modal open={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} label="Tag new fishing spot" panelClassName="max-w-md p-6 space-y-4">
+        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <h3 className="text-lg font-black text-white uppercase tracking-tight flex items-center gap-2">
+            <MapPin className="w-5 h-5 text-cyan-400" /> Tag New Fishing Spot
+          </h3>
+          <button onClick={() => setIsAddModalOpen(false)} aria-label="Close new spot form" className="-mr-2 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-base font-mono font-bold text-slate-400 hover:text-white">
+            ✕
+          </button>
+        </div>
+
+        {mapPicked && (
+          <div className="bg-emerald-950/30 border border-emerald-500/30 rounded-lg px-3 py-2 font-mono text-[10px] text-emerald-300">
+            📍 Pin: {mapPicked.lat.toFixed(5)}, {mapPicked.lon.toFixed(5)} (saved exactly where you tapped)
+          </div>
+        )}
+
+        <div className="space-y-3 font-sans text-xs">
+          <div className="space-y-1">
+            <label htmlFor="spot-name" className="font-bold uppercase text-slate-400">Spot Name:</label>
+            <input
+              id="spot-name"
+              type="text"
+              value={newSpotName}
+              onChange={(e) => setNewSpotName(e.target.value)}
+              placeholder="e.g. Cedar Cove Dropoff"
+              className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-cyan-500"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label htmlFor="spot-water-body" className="font-bold uppercase text-slate-400">Water Body / Lake Name:</label>
+            <input
+              id="spot-water-body"
+              type="text"
+              value={newWaterBody}
+              onChange={(e) => setNewWaterBody(e.target.value)}
+              placeholder="e.g. Cypress Reservoir"
+              className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-cyan-500"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label htmlFor="spot-target-species" className="font-bold uppercase text-slate-400">Top Target Species:</label>
+              <input
+                id="spot-target-species"
+                type="text"
+                value={newTopSpecies}
+                onChange={(e) => setNewTopSpecies(e.target.value)}
+                placeholder="e.g. Largemouth Bass"
+                className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-cyan-500"
+              />
             </div>
 
-            {mapPicked && (
-              <div className="bg-emerald-950/30 border border-emerald-500/30 rounded-lg px-3 py-2 font-mono text-[10px] text-emerald-300">
-                📍 Pin: {mapPicked.lat.toFixed(5)}, {mapPicked.lon.toFixed(5)} (saved exactly where you tapped)
-              </div>
-            )}
-
-            <div className="space-y-3 font-sans text-xs">
-              <div className="space-y-1">
-                <label className="font-bold uppercase text-slate-400">Spot Name:</label>
-                <input
-                  type="text"
-                  value={newSpotName}
-                  onChange={(e) => setNewSpotName(e.target.value)}
-                  placeholder="e.g. Cedar Cove Dropoff"
-                  className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-cyan-500"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="font-bold uppercase text-slate-400">Water Body / Lake Name:</label>
-                <input
-                  type="text"
-                  value={newWaterBody}
-                  onChange={(e) => setNewWaterBody(e.target.value)}
-                  placeholder="e.g. Cypress Reservoir"
-                  className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-cyan-500"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="font-bold uppercase text-slate-400">Top Target Species:</label>
-                  <input
-                    type="text"
-                    value={newTopSpecies}
-                    onChange={(e) => setNewTopSpecies(e.target.value)}
-                    placeholder="e.g. Largemouth Bass"
-                    className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-cyan-500"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="font-bold uppercase text-slate-400">Best Bait / Lure:</label>
-                  <input
-                    type="text"
-                    value={newBestBait}
-                    onChange={(e) => setNewBestBait(e.target.value)}
-                    placeholder="e.g. Spinnerbait"
-                    className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-cyan-500"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="font-bold uppercase text-slate-400">Water Clarity:</label>
-                  <select
-                    value={newClarity}
-                    onChange={(e) => setNewClarity(e.target.value as any)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none"
-                  >
-                    <option value="CLEAR">Clear</option>
-                    <option value="STAINED">Stained</option>
-                    <option value="MUDDY">Muddy</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="font-bold uppercase text-slate-400">Average Depth (ft):</label>
-                  <input
-                    type="number"
-                    value={newDepth}
-                    onChange={(e) => setNewDepth(Number(e.target.value))}
-                    className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-cyan-500"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label className="font-bold uppercase text-slate-400">Spot Notes & Structure Description:</label>
-                <textarea
-                  value={newNotes}
-                  onChange={(e) => setNewNotes(e.target.value)}
-                  rows={2}
-                  placeholder="e.g. Shallow grass line adjacent to 15ft channel."
-                  className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-cyan-500"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="font-bold uppercase text-slate-400">Spot Privacy:</label>
-                <select
-                  value={newPrivacy}
-                  onChange={(e) => setNewPrivacy(e.target.value as SpotPrivacyLevel)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none"
-                >
-                  <option value="PRIVATE">🔒 Private (exact location, only on this device)</option>
-                  <option value="FRIENDS">👥 Friends (shared with anglers you choose, future)</option>
-                  <option value="APPROXIMATE">👁️ Approximate (general area, exact spot hidden)</option>
-                  <option value="PUBLIC">🌍 Public (visible to everyone, use with care)</option>
-                </select>
-                <p className="text-[10px] text-slate-500 font-mono">
-                  Your exact coordinates are never shared anywhere unless you pick Public.
-                </p>
-              </div>
-
-              <div className="bg-slate-950 border border-slate-800 rounded-lg p-3 text-[11px] font-mono text-slate-300 space-y-1">
-                <span className="text-[10px] uppercase font-bold text-cyan-400 block">GPS Capture</span>
-                <span>
-                  Saving uses your real GPS position from this device.
-                </span>
-              </div>
-
-              {privacyError && (
-                <div className="bg-red-950/40 border border-red-500/30 p-3 rounded-xl text-red-300 text-[11px] font-mono">
-                  {privacyError}
-                </div>
-              )}
-            </div>
-
-            <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-800">
-              <button onClick={() => setIsAddModalOpen(false)} className="px-4 py-2 bg-slate-800 text-slate-300 font-bold text-xs uppercase rounded-lg">
-                Cancel
-              </button>
-              <button
-                onClick={handleCreateSpot}
-                disabled={isCreating}
-                className="px-5 py-2 bg-cyan-500 hover:bg-cyan-400 disabled:opacity-60 text-slate-950 font-black text-xs uppercase tracking-wider rounded-lg shadow-lg flex items-center gap-2"
-              >
-                {isCreating && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>{isCreating ? 'Getting GPS...' : 'Save Spot Marker'}</span>
-              </button>
+            <div className="space-y-1">
+              <label htmlFor="spot-best-bait" className="font-bold uppercase text-slate-400">Best Bait / Lure:</label>
+              <input
+                id="spot-best-bait"
+                type="text"
+                value={newBestBait}
+                onChange={(e) => setNewBestBait(e.target.value)}
+                placeholder="e.g. Spinnerbait"
+                className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-cyan-500"
+              />
             </div>
           </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label htmlFor="spot-clarity" className="font-bold uppercase text-slate-400">Water Clarity:</label>
+              <select
+                id="spot-clarity"
+                value={newClarity}
+                onChange={(e) => setNewClarity(e.target.value as any)}
+                className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none"
+              >
+                <option value="CLEAR">Clear</option>
+                <option value="STAINED">Stained</option>
+                <option value="MUDDY">Muddy</option>
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label htmlFor="spot-depth" className="font-bold uppercase text-slate-400">Average Depth (ft):</label>
+              <input
+                id="spot-depth"
+                type="number"
+                value={newDepth}
+                onChange={(e) => setNewDepth(Number(e.target.value))}
+                className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-cyan-500"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <label htmlFor="spot-notes" className="font-bold uppercase text-slate-400">Spot Notes & Structure Description:</label>
+            <textarea
+              id="spot-notes"
+              value={newNotes}
+              onChange={(e) => setNewNotes(e.target.value)}
+              rows={2}
+              placeholder="e.g. Shallow grass line adjacent to 15ft channel."
+              className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-cyan-500"
+            />
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="spot-privacy" className="font-bold uppercase text-slate-400">Spot Privacy:</label>
+            <select
+              id="spot-privacy"
+              value={newPrivacy}
+              onChange={(e) => setNewPrivacy(e.target.value as SpotPrivacyLevel)}
+              className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none"
+            >
+              <option value="PRIVATE">🔒 Private (exact location, only on this device)</option>
+              <option value="FRIENDS">👥 Friends (shared with anglers you choose, future)</option>
+              <option value="APPROXIMATE">👁️ Approximate (general area, exact spot hidden)</option>
+              <option value="PUBLIC">🌍 Public (visible to everyone, use with care)</option>
+            </select>
+            <p className="text-[10px] text-slate-500 font-mono">
+              Your exact coordinates are never shared anywhere unless you pick Public.
+            </p>
+          </div>
+
+          <div className="bg-slate-950 border border-slate-800 rounded-lg p-3 text-[11px] font-mono text-slate-300 space-y-1">
+            <span className="text-[10px] uppercase font-bold text-cyan-400 block">GPS Capture</span>
+            <span>
+              Saving uses your real GPS position from this device.
+            </span>
+          </div>
+
+          {privacyError && (
+            <div className="bg-red-950/40 border border-red-500/30 p-3 rounded-xl text-red-300 text-[11px] font-mono">
+              {privacyError}
+            </div>
+          )}
         </div>
-      )}
+
+        <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-800">
+          <button onClick={() => setIsAddModalOpen(false)} className="min-h-11 px-4 bg-slate-800 text-slate-300 font-bold text-xs uppercase rounded-lg">
+            Cancel
+          </button>
+          <button
+            onClick={handleCreateSpot}
+            disabled={isCreating}
+            className="min-h-11 px-5 bg-cyan-500 hover:bg-cyan-400 disabled:opacity-60 text-slate-950 font-black text-xs uppercase tracking-wider rounded-lg shadow-lg flex items-center gap-2"
+          >
+            {isCreating && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            <span>{isCreating ? 'Getting GPS...' : 'Save Spot Marker'}</span>
+          </button>
+        </div>
+      </Modal>
     </div>
   );
 };

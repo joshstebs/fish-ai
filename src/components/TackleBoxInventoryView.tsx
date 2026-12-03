@@ -3,6 +3,7 @@ import { Package, PlusCircle, Trash2, Search } from 'lucide-react';
 import { TackleItem } from '../types/catchLogTypes';
 import { normalizeTackleQuantity } from '../utils/catchLogHelpers';
 import { loadStoredTackle, saveStoredTackle } from '../utils/storage';
+import { Modal } from './Modal';
 
 export const TackleBoxInventoryView: React.FC = () => {
   const [items, setItems] = useState<TackleItem[]>([]);
@@ -161,92 +162,93 @@ export const TackleBoxInventoryView: React.FC = () => {
       )}
 
       {/* Add Modal */}
-      {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-white/10 w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h3 className="text-lg font-black text-white uppercase tracking-tight flex items-center gap-2">
-                <Package className="w-5 h-5 text-amber-400" /> Add Tackle to Digital Box
-              </h3>
-              <button onClick={() => setIsAddModalOpen(false)} className="text-slate-400 hover:text-white text-sm font-mono font-bold">✕</button>
+      <Modal open={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} label="Add tackle to digital box" panelClassName="max-w-md p-6 space-y-4">
+        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <h3 className="text-lg font-black text-white uppercase tracking-tight flex items-center gap-2">
+            <Package className="w-5 h-5 text-amber-400" /> Add Tackle to Digital Box
+          </h3>
+          <button onClick={() => setIsAddModalOpen(false)} aria-label="Close add tackle form" className="-mr-2 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-base font-mono font-bold text-slate-400 hover:text-white">✕</button>
+        </div>
+
+        <div className="space-y-3 font-sans text-xs">
+          <div className="space-y-1">
+            <label htmlFor="tackle-name" className="font-bold uppercase text-slate-400">Lure / Item Name:</label>
+            <input
+              id="tackle-name"
+              type="text"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="e.g. 1/2 oz Jig"
+              className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-amber-500"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label htmlFor="tackle-category" className="font-bold uppercase text-slate-400">Category:</label>
+              <select
+                id="tackle-category"
+                value={newCategory}
+                onChange={(e) => setNewCategory(e.target.value as any)}
+                className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none"
+              >
+                <option value="SOFT_PLASTICS">Soft Plastics</option>
+                <option value="HARD_BAITS">Hard Baits</option>
+                <option value="SPINNERS_SPOONS">Spinners & Spoons</option>
+                <option value="HOOKS_RIGS">Hooks & Rigs</option>
+                <option value="LINE_REELS">Line & Reels</option>
+              </select>
             </div>
 
-            <div className="space-y-3 font-sans text-xs">
-              <div className="space-y-1">
-                <label className="font-bold uppercase text-slate-400">Lure / Item Name:</label>
-                <input
-                  type="text"
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="e.g. 1/2 oz Jig"
-                  className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-amber-500"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="font-bold uppercase text-slate-400">Category:</label>
-                  <select
-                    value={newCategory}
-                    onChange={(e) => setNewCategory(e.target.value as any)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none"
-                  >
-                    <option value="SOFT_PLASTICS">Soft Plastics</option>
-                    <option value="HARD_BAITS">Hard Baits</option>
-                    <option value="SPINNERS_SPOONS">Spinners & Spoons</option>
-                    <option value="HOOKS_RIGS">Hooks & Rigs</option>
-                    <option value="LINE_REELS">Line & Reels</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="font-bold uppercase text-slate-400">Color Pattern:</label>
-                  <input
-                    type="text"
-                    value={newColor}
-                    onChange={(e) => setNewColor(e.target.value)}
-                    placeholder="e.g. Black & Blue"
-                    className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-amber-500"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label className="font-bold uppercase text-slate-400">Quantity in Box:</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={9999}
-                  step={1}
-                  value={newQty}
-                  onChange={(e) => {
-                    setQtyError(null);
-                    setNewQty(Number(e.target.value));
-                  }}
-                  className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-amber-500"
-                />
-                {qtyError && <p className="text-amber-300 text-[11px] font-mono">{qtyError}</p>}
-              </div>
-
-              <div className="space-y-1">
-                <label className="font-bold uppercase text-slate-400">Notes:</label>
-                <textarea
-                  value={newNotes}
-                  onChange={(e) => setNewNotes(e.target.value)}
-                  rows={2}
-                  placeholder="e.g. Heavy cover flipping jig."
-                  className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-amber-500"
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-800">
-              <button onClick={() => setIsAddModalOpen(false)} className="px-4 py-2 bg-slate-800 text-slate-300 font-bold text-xs uppercase rounded-lg">Cancel</button>
-              <button onClick={handleAddItem} className="px-5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs uppercase tracking-wider rounded-lg shadow-lg">Save Tackle Item</button>
+            <div className="space-y-1">
+              <label htmlFor="tackle-color" className="font-bold uppercase text-slate-400">Color Pattern:</label>
+              <input
+                id="tackle-color"
+                type="text"
+                value={newColor}
+                onChange={(e) => setNewColor(e.target.value)}
+                placeholder="e.g. Black & Blue"
+                className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-amber-500"
+              />
             </div>
           </div>
+
+          <div className="space-y-1">
+            <label htmlFor="tackle-quantity" className="font-bold uppercase text-slate-400">Quantity in Box:</label>
+            <input
+              id="tackle-quantity"
+              type="number"
+              min={1}
+              max={9999}
+              step={1}
+              value={newQty}
+              onChange={(e) => {
+                setQtyError(null);
+                setNewQty(Number(e.target.value));
+              }}
+              className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-amber-500"
+            />
+            {qtyError && <p className="text-amber-300 text-[11px] font-mono">{qtyError}</p>}
+          </div>
+
+          <div className="space-y-1">
+            <label htmlFor="tackle-notes" className="font-bold uppercase text-slate-400">Notes:</label>
+            <textarea
+              id="tackle-notes"
+              value={newNotes}
+              onChange={(e) => setNewNotes(e.target.value)}
+              rows={2}
+              placeholder="e.g. Heavy cover flipping jig."
+              className="w-full bg-slate-950 border border-slate-800 rounded p-2.5 text-white font-mono focus:outline-none focus:border-amber-500"
+            />
+          </div>
         </div>
-      )}
+
+        <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-800">
+          <button onClick={() => setIsAddModalOpen(false)} className="min-h-11 px-4 bg-slate-800 text-slate-300 font-bold text-xs uppercase rounded-lg">Cancel</button>
+          <button onClick={handleAddItem} className="min-h-11 px-5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs uppercase tracking-wider rounded-lg shadow-lg">Save Tackle Item</button>
+        </div>
+      </Modal>
     </div>
   );
 };
