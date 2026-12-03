@@ -12,6 +12,7 @@
     "verify:seo": "node --test scripts/verify-public-seo.test.mjs",
     "test": "tsx --test server/utils/session.test.ts server/utils/ontarioLakeSearch.test.ts server/security.regression.test.ts src/utils/mapData.test.ts src/utils/verifiedRepairs.test.ts src/utils/solunar.test.ts src/utils/report.test.ts src/components/modalLayout.test.ts",
     "check": "npm run test && npm run build",
+    "test:e2e": "playwright test",
     "preview": "vite preview",
     "server": "tsx --env-file-if-exists=.env server/server.ts",
     "dev:all": "concurrently \"npm run server\" \"npm run dev\""
@@ -29,6 +30,8 @@
     "stripe": "^22.5.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.2",
     "@types/cors": "^2.8.17",
     "@types/express": "^4.17.21",
     "@types/leaflet": "^1.9.22",

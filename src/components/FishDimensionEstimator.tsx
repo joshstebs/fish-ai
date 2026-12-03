@@ -1092,16 +1092,16 @@ export const FishDimensionEstimator: React.FC<FishDimensionEstimatorProps> = ({
           </div>
 
           <div className="bg-slate-950 p-3.5 rounded-lg border border-slate-800 flex items-center gap-3">
-          <img
-            src={selectedImage}
-            alt={result.species}
-            className="w-14 h-14 object-cover rounded border border-slate-700"
-          />
-          <div className="text-xs font-mono space-y-0.5">
-            <div className="font-bold text-white uppercase">{result.species}</div>
-            <div className="text-emerald-400 font-bold">{result.estimatedLength.formatted} • ~{result.estimatedWeight.averageLbs} lbs</div>
-            <div className="text-slate-500 text-[10px]">Add conditions from the Logbook after saving.</div>
-          </div>
+            <img
+              src={selectedImage}
+              alt={result.species}
+              className="w-14 h-14 object-cover rounded border border-slate-700"
+            />
+            <div className="text-xs font-mono space-y-0.5">
+              <div className="font-bold text-white uppercase">{result.species}</div>
+              <div className="text-emerald-400 font-bold">{result.estimatedLength.formatted} • ~{result.estimatedWeight.averageLbs} lbs</div>
+              <div className="text-slate-500 text-[10px]">Add conditions from the Logbook after saving.</div>
+            </div>
           </div>
 
           <div className="space-y-3 font-sans text-xs">

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { X, ShoppingBag, Truck, Printer, ShieldCheck } from 'lucide-react';
+import { useDialogA11y } from './Modal';
 import {
   MERCH_PRODUCTS,
   CATEGORY_LABELS,
@@ -47,6 +48,7 @@ function ProductCard({ product, onOpen }: { product: MerchProduct; onOpen: () =>
 }
 
 function ProductModal({ product, onClose }: { product: MerchProduct; onClose: () => void }) {
+  const panelRef = useDialogA11y(true, onClose);
   const [size, setSize] = useState(product.category === 'hat' ? 'One size' : 'M');
   const [reqName, setReqName] = useState('');
   const [reqEmail, setReqEmail] = useState('');
@@ -67,12 +69,14 @@ function ProductModal({ product, onClose }: { product: MerchProduct; onClose: ()
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-6 bg-slate-950/70 backdrop-blur-sm"
       onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label={product.title}
     >
       <div
-        className="w-full sm:max-w-3xl bg-slate-900 rounded-t-3xl sm:rounded-3xl overflow-y-auto md:overflow-hidden shadow-2xl grid md:grid-cols-2 max-h-[92vh]"
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={product.title}
+        tabIndex={-1}
+        className="w-full sm:max-w-3xl bg-slate-900 rounded-t-3xl sm:rounded-3xl overflow-y-auto md:overflow-hidden shadow-2xl grid md:grid-cols-2 max-h-[92vh] outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="bg-slate-950 min-h-[240px]">

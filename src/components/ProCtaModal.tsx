@@ -9,6 +9,7 @@ import {
   requestAccountRecovery,
   type BillingStatus,
 } from '../utils/billing';
+import { useDialogA11y } from './Modal';
 
 interface ProCtaModalProps {
   onClose: () => void;
@@ -47,13 +48,7 @@ export const ProCtaModal: React.FC<ProCtaModalProps> = ({ onClose, onEntitled })
       .catch(() => setEntitled(false));
   }, []);
 
-  React.useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  const panelRef = useDialogA11y(true, onClose);
 
   const handleUpgrade = async () => {
     const clean = email.trim();
@@ -88,13 +83,17 @@ export const ProCtaModal: React.FC<ProCtaModalProps> = ({ onClose, onEntitled })
   return (
     <div
       className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Upgrade to FishAI Pro"
     >
       <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-sm" onClick={onClose} />
 
-      <div className="relative w-full max-h-[92dvh] overflow-y-auto sm:max-w-sm bg-slate-900 border border-white/10 rounded-t-2xl sm:rounded-2xl shadow-2xl">
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Upgrade to FishAI Pro"
+        tabIndex={-1}
+        className="relative w-full max-h-[92dvh] overflow-y-auto sm:max-w-sm bg-slate-900 border border-white/10 rounded-t-2xl sm:rounded-2xl shadow-2xl outline-none"
+      >
         <div className="h-1.5 bg-gradient-to-r from-emerald-400 to-teal-500" />
 
         <button
