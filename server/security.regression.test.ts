@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { trustedClientIp } from './utils/clientIp.js';
 import { once } from 'node:events';
 
 // Exercise the real Express app without external Stripe or Resend credentials.
@@ -91,4 +92,25 @@ test('operations flags require a distinct bearer token and expose no secrets', a
     delete process.env.FISH_OPERATIONS_TOKEN;
     delete process.env.GEMINI_API_KEY;
   }
+});
+
+// ---------------------------------------------------------------------------
+// Rate-limit identity: the FIRST X-Forwarded-For entry is caller-supplied and
+// trivially rotated, so limits must key on the edge-appended hop instead.
+// (The old app.ts and billingRoutes.ts clientIp took the first entry.)
+// ---------------------------------------------------------------------------
+test('rate-limit identity uses the last XFF hop our edge appended, not the caller-supplied first entry', () => {
+  const req = {
+    headers: { 'x-forwarded-for': '1.2.3.4, 5.6.7.8, 9.9.9.9' },
+    socket: { remoteAddress: '10.0.0.1' },
+  };
+  assert.equal(trustedClientIp(req), '9.9.9.9');
+});
+
+test('rate-limit identity falls back to x-real-ip, then the socket, then unknown', () => {
+  assert.equal(trustedClientIp({ headers: { 'x-real-ip': '8.8.8.8' }, socket: { remoteAddress: '10.0.0.1' } }), '8.8.8.8');
+  assert.equal(trustedClientIp({ headers: {}, socket: { remoteAddress: '127.0.0.1' } }), '127.0.0.1');
+  assert.equal(trustedClientIp({ headers: {} }), 'unknown');
+  // Garbage forwarded chains must not crash or return an empty key.
+  assert.equal(trustedClientIp({ headers: { 'x-forwarded-for': ' , , ' }, socket: { remoteAddress: '127.0.0.1' } }), '127.0.0.1');
 });

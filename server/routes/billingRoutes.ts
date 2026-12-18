@@ -2,6 +2,9 @@ import { Router } from 'express';
 import Stripe from 'stripe';
 import { Resend } from 'resend';
 import { rateLimit, rateLimitHeaders } from '../utils/rateLimit.js';
+// Same trusted client-identity rule as app.ts: never key a limit on a
+// caller-supplied X-Forwarded-For entry.
+import { trustedClientIp as clientIp } from '../utils/clientIp.js';
 import {
   SUBSCRIBER_COOKIE,
   cookieSession,
@@ -58,14 +61,6 @@ export async function customerIsEntitled(customerId: string): Promise<boolean> {
   return (await lookupEntitlement(customerId)).entitled;
 }
 
-function clientIp(req: any): string {
-  return (
-    (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() ||
-    req.socket?.remoteAddress ||
-    'unknown'
-  );
-}
-
 function enforceLimit(
   req: any,
   res: any,
@@ -75,6 +70,26 @@ function enforceLimit(
   windowMs: number,
 ): boolean {
   const key = `${label}:${clientIp(req)}:${identity.toLowerCase()}`;
+  const result = rateLimit(key, limit, windowMs);
+  for (const [name, value] of Object.entries(rateLimitHeaders(result))) {
+    res.setHeader(name, value);
+  }
+  if (!result.ok) {
+    res.status(429).json({
+      error: 'Too many requests. Try again later.',
+      code: 'RATE_LIMITED',
+      retryAfterSeconds: Math.ceil(result.retryAfterMs / 1000),
+    });
+    return false;
+  }
+  return true;
+}
+
+// A per-IP budget that does NOT vary with the request's email or session ID,
+// so rotating either cannot mint fresh rate-limit allowances. Keys on the
+// trusted client IP only.
+function enforceIpLimit(req: any, res: any, label: string, limit: number, windowMs: number): boolean {
+  const key = `${label}:${clientIp(req)}`;
   const result = rateLimit(key, limit, windowMs);
   for (const [name, value] of Object.entries(rateLimitHeaders(result))) {
     res.setHeader(name, value);
@@ -118,6 +133,9 @@ billingRouter.post('/checkout', async (req, res) => {
     return res.status(400).json({ error: 'A valid email address is required.' });
   }
   if (!enforceLimit(req, res, 'checkout', email, 5, 60 * 60_000)) return;
+  // Same IP minting checkout sessions for novel emails is the customer-farming
+  // shape; give the IP itself a budget too.
+  if (!enforceIpLimit(req, res, 'checkout-ip', 10, 60 * 60_000)) return;
 
   try {
     const matches = (await stripe.customers.list({ email, limit: 10 })).data;
@@ -172,6 +190,9 @@ billingRouter.post('/claim', async (req, res) => {
     return res.status(400).json({ error: 'Invalid checkout session.' });
   }
   if (!enforceLimit(req, res, 'claim', sessionId.slice(0, 32), 10, 15 * 60_000)) return;
+  // A distinct fabricated session ID gets its own per-session budget, so cap
+  // the IP as well; each claim costs a live Stripe API call.
+  if (!enforceIpLimit(req, res, 'claim-ip', 30, 15 * 60_000)) return;
 
   try {
     const checkout = await stripe.checkout.sessions.retrieve(sessionId);

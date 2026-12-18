@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isLowLightNow } from './report.js';
-import type { SunTimes } from '../types/catchLogTypes.js';
+import { buildFishReport, isLowLightNow } from './report.js';
+import type { MoonInfo, SolunarPeriod, SunTimes } from '../types/catchLogTypes.js';
 
 // ---------------------------------------------------------------------------
 // isLowLightNow regression: low light means within an hour of sunrise OR
@@ -35,4 +35,83 @@ test('midday is never low light (the old bug)', () => {
 
 test('null sun times never read as low light', () => {
   assert.equal(isLowLightNow(null, new Date(Date.UTC(2026, 10, 28, 12, 0))), false);
+});
+
+// ---------------------------------------------------------------------------
+// windowOverlap regression: a solunar period is "active now" only when now
+// falls INSIDE it. The old ±2h endpoint-distance check also counted a window
+// that ended up to two hours ago (or starts up to two hours from now), so the
+// report could say "Active MAJOR window now" about a window already over.
+// ---------------------------------------------------------------------------
+const moon: MoonInfo = {
+  illuminationPct: 50,
+  phaseName: 'First Quarter',
+  ageDays: 7.4,
+  nextNewMoon: '2026-12-05T00:00:00.000Z',
+  nextFullMoon: '2026-12-13T00:00:00.000Z',
+};
+
+function majorWindow(startOffsetMin: number, endOffsetMin: number, now: Date): SolunarPeriod {
+  return {
+    type: 'MAJOR',
+    start: new Date(now.getTime() + startOffsetMin * 60000),
+    end: new Date(now.getTime() + endOffsetMin * 60000),
+    rating: 'VERY HIGH',
+    description: 'test window',
+  };
+}
+
+test('a solunar window that ended 30 minutes ago is not "active now" (the old bug)', () => {
+  const now = new Date(Date.UTC(2026, 11, 18, 12, 0));
+  const report = buildFishReport({
+    species: 'Walleye',
+    weather: null,
+    moon,
+    sun: null,
+    solunar: [majorWindow(-90, -30, now)],
+    catches: [],
+    now,
+  });
+  assert.equal(
+    report.factors.some((f) => f.label === 'Solunar major period' && f.impact === 'HELPS'),
+    false,
+  );
+  assert.equal(
+    report.factors.some((f) => f.label === 'Solunar window' && f.impact === 'NEUTRAL'),
+    true,
+  );
+});
+
+test('a solunar window containing now still counts as active', () => {
+  const now = new Date(Date.UTC(2026, 11, 18, 12, 0));
+  const report = buildFishReport({
+    species: 'Walleye',
+    weather: null,
+    moon,
+    sun: null,
+    solunar: [majorWindow(-30, 30, now)],
+    catches: [],
+    now,
+  });
+  assert.equal(
+    report.factors.some((f) => f.label === 'Solunar major period' && f.impact === 'HELPS'),
+    true,
+  );
+});
+
+test('a solunar window starting 90 minutes from now is not "active now"', () => {
+  const now = new Date(Date.UTC(2026, 11, 18, 12, 0));
+  const report = buildFishReport({
+    species: 'Walleye',
+    weather: null,
+    moon,
+    sun: null,
+    solunar: [majorWindow(90, 150, now)],
+    catches: [],
+    now,
+  });
+  assert.equal(
+    report.factors.some((f) => f.label === 'Solunar major period' && f.impact === 'HELPS'),
+    false,
+  );
 });

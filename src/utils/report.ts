@@ -46,9 +46,10 @@ export function isLowLightNow(sun: SunTimes | null, now: Date): boolean {
 }
 
 function windowOverlap(p: SolunarPeriod, sun: SunTimes | null, now: Date): { start: Date; end: Date } | null {
-  // A solunar period "counts" if it's within ±2h of now (for the "right now" report)
-  const twoHours = 2 * 3600000;
-  if (Math.abs(p.start.getTime() - now.getTime()) <= twoHours || Math.abs(p.end.getTime() - now.getTime()) <= twoHours) {
+  // "Active" means now falls inside the window. The old ±2h endpoint-distance
+  // check also counted a window that ended up to two hours ago (or starts up
+  // to two hours from now) as "Active ... now", which overstates the report.
+  if (now.getTime() >= p.start.getTime() && now.getTime() <= p.end.getTime()) {
     return { start: p.start, end: p.end };
   }
   return null;

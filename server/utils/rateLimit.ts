@@ -1,5 +1,9 @@
 // In-memory sliding-window rate limiter (no deps).
 // Guards the free AI + auth endpoints from abuse so quota survives real use.
+// KNOWN SCOPE LIMIT: state lives in this process's memory, so on serverless
+// each warm instance keeps its own counts and a cold start forgets them; the
+// published caps are approximate across instances until a durable backend
+// lands (tracked by the Cloudflare/Durable-Object quota work, PR #65).
 
 type Bucket = { hits: number[]; resetAt: number };
 
