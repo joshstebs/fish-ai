@@ -6,6 +6,9 @@ import { aiRouter } from './routes/aiRoutes.js';
 import { billingRouter, billingStripe, customerIsEntitled } from './routes/billingRoutes.js';
 import { mailRouter } from './routes/mailRoutes.js';
 import { rateLimit, rateLimitHeaders } from './utils/rateLimit.js';
+// Identity for per-IP rate limits: the edge-appended XFF hop, never the
+// caller-supplied first entry (see utils/clientIp.ts).
+import { trustedClientIp as clientIp } from './utils/clientIp.js';
 import { SUBSCRIBER_COOKIE, cookieSession } from './utils/session.js';
 // Shared Express app, used by:
 //  - server/server.ts (local dev: app.listen)
@@ -43,14 +46,6 @@ app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 // The util existed but was never wired up; these guards keep the free AI tier,
 // owner-verify, and mail endpoints from being hammered into quota exhaustion.
 // ---------------------------------------------------------------------------
-function clientIp(req: any): string {
-  return (
-    (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0].trim() ||
-    req.socket?.remoteAddress ||
-    'unknown'
-  );
-}
-
 const AI_TRIAL_LIMIT = 10;      // 10 analyze-fish calls/min per IP (free trial quota care)
 const AI_AUTHED_LIMIT = 30;     // 30/min with owner secret (builders/tests)
 const VERIFY_LIMIT = 10;        // 10 owner-verify attempts/min per IP
