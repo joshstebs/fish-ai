@@ -17,3 +17,8 @@ FishAI/
 # Vercel CLI
 .vercel
 .env*
+
+# Playwright output
+test-results/
+playwright-report/
+blob-report/
